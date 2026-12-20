@@ -185,6 +185,10 @@ pub struct Settings {
     /// Background thumbnail generation enabled?
     /// This is in addition to lazy/on-demand thumbnail generation
     pub background_thumbnails_enabled: bool,
+
+    /// Should the database be cleaned
+    /// https://github.com/blissd/fotema/issues/301
+    pub should_db_clean: bool,
 }
 
 /// Active settings
@@ -1308,6 +1312,7 @@ impl App {
             is_onboarding_complete: gio_settings.boolean("onboarding-complete"),
             library_base_dir,
             background_thumbnails_enabled: gio_settings.boolean("background-thumbnails-enabled"),
+            should_db_clean: gio_settings.boolean("should-db-clean"),
         })
     }
 
@@ -1323,7 +1328,9 @@ impl App {
             "pictures-base-dir-b64",
             &path_encoding::to_base64(&settings.library_base_dir.sandbox_path),
         )?;
+
         //gio_settings.set_boolean("onboarding-complete", settings.is_onboarding_complete)?;
+        gio_settings.set_boolean("should-db-clean", settings.should_db_clean)?;
         Ok(())
     }
 }
