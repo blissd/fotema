@@ -90,6 +90,16 @@ about-translator-credits =
 # Tooltip for (i) button to show photo/video information sidebar
 viewer-info-tooltip = Show properties
 
+# Menu item to open the current photo or video with another application.
+viewer-open-with = Open With...
+
+# Dialog for choosing an application to open the current photo or video.
+viewer-open-with-dialog =
+  .body = Select an application to open { $name } with.
+  .no-apps = No applications were found that can open this file.
+  .cancel-button = Cancel
+  .close-button = Close
+
 viewer-faces-menu =
   .tooltip = Faces menu
   .restore-ignored = Restore all ignored faces
