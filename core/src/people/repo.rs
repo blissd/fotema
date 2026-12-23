@@ -198,6 +198,75 @@ impl Repository {
         Ok(())
     }
 
+    /// Associates all faces of `from_person_id` with `into_person_id`
+    /// and deletes `from_person_id`.
+    pub fn merge_people(
+        &mut self,
+        from_person_id: PersonId,
+        into_person_id: PersonId,
+    ) -> Result<()> {
+        if from_person_id == into_person_id {
+            return Ok(());
+        }
+
+        let mut con = self.con.lock().unwrap();
+        let tx = con.transaction()?;
+
+        {
+            let person_exists = |person_id: PersonId| -> rusqlite::Result<bool> {
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM people WHERE person_id = ?1)",
+                    [person_id.id()],
+                    |row| row.get(0),
+                )
+            };
+
+            if !person_exists(from_person_id)? {
+                bail!("Cannot merge unknown person: {}", from_person_id);
+            }
+            if !person_exists(into_person_id)? {
+                bail!("Cannot merge into unknown person: {}", into_person_id);
+            }
+
+            let target_has_thumbnail: bool = tx.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM pictures_faces
+                    WHERE person_id = ?1 AND is_thumbnail = TRUE
+                )",
+                [into_person_id.id()],
+                |row| row.get(0),
+            )?;
+
+            if target_has_thumbnail {
+                // Keep the target person's existing thumbnail.
+                tx.execute(
+                    "UPDATE pictures_faces
+                    SET
+                        person_id = ?2,
+                        is_thumbnail = FALSE
+                    WHERE person_id = ?1",
+                    params![from_person_id.id(), into_person_id.id()],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE pictures_faces
+                    SET
+                        person_id = ?2
+                    WHERE person_id = ?1",
+                    params![from_person_id.id(), into_person_id.id()],
+                )?;
+            }
+
+            tx.execute(
+                "DELETE FROM people WHERE person_id = ?1",
+                [from_person_id.id()],
+            )?;
+        }
+
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn all_people(&self) -> Result<Vec<model::Person>> {
         let con = self.con.lock().unwrap();
         let mut stmt = con.prepare(
@@ -905,5 +974,169 @@ impl Repository {
         };
 
         std::result::Result::Ok(face)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::{Connection, params};
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+
+    fn build_repo() -> (Repository, Arc<Mutex<Connection>>) {
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(
+            "CREATE TABLE people (
+                person_id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                recognized_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE pictures_faces (
+                face_id INTEGER PRIMARY KEY,
+                picture_id INTEGER NOT NULL,
+                person_id INTEGER,
+                is_thumbnail BOOLEAN NOT NULL DEFAULT 0,
+                is_confirmed BOOLEAN NOT NULL DEFAULT 0,
+                thumbnail_path TEXT NOT NULL UNIQUE,
+                FOREIGN KEY (person_id) REFERENCES people (person_id) ON DELETE SET NULL
+            );",
+        )
+        .unwrap();
+        let con = Arc::new(Mutex::new(con));
+        let repo =
+            Repository::open(Path::new("/tmp/cache"), Path::new("/tmp/data"), con.clone()).unwrap();
+        (repo, con)
+    }
+
+    fn insert_person(con: &Connection, person_id: i64, name: &str) {
+        con.execute(
+            "INSERT INTO people (person_id, name) VALUES (?1, ?2)",
+            params![person_id, name],
+        )
+        .unwrap();
+    }
+
+    fn insert_face(
+        con: &Connection,
+        face_id: i64,
+        picture_id: i64,
+        person_id: Option<i64>,
+        is_thumbnail: bool,
+        is_confirmed: bool,
+    ) {
+        con.execute(
+            "INSERT INTO pictures_faces (
+                face_id, picture_id, person_id, is_thumbnail, is_confirmed, thumbnail_path
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                face_id,
+                picture_id,
+                person_id,
+                is_thumbnail,
+                is_confirmed,
+                format!("face_{face_id}.jpg")
+            ],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn merge_people_moves_faces_and_deletes_source_person() {
+        let (mut repo, con) = build_repo();
+        {
+            let con = con.lock().unwrap();
+            insert_person(&con, 1, "Alice");
+            insert_person(&con, 2, "Alicia");
+            insert_face(&con, 101, 1, Some(2), true, true);
+            insert_face(&con, 102, 2, Some(2), false, true);
+            insert_face(&con, 103, 3, Some(1), true, true);
+            insert_face(&con, 104, 4, None, false, false);
+        }
+
+        repo.merge_people(PersonId::new(2), PersonId::new(1))
+            .unwrap();
+
+        let people = repo.all_people().unwrap();
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].person_id, PersonId::new(1));
+        assert_eq!(people[0].name, "Alice");
+
+        let mut picture_ids = repo.find_pictures_for_person(PersonId::new(1)).unwrap();
+        picture_ids.sort_by_key(|id| id.id());
+        assert_eq!(
+            picture_ids,
+            vec![PictureId::new(1), PictureId::new(2), PictureId::new(3)]
+        );
+
+        let con = con.lock().unwrap();
+        let thumbnails: Vec<i64> = con
+            .prepare("SELECT face_id FROM pictures_faces WHERE person_id = 1 AND is_thumbnail = TRUE ORDER BY face_id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(|row| row.unwrap())
+            .collect();
+        assert_eq!(thumbnails, vec![103]);
+
+        let moved_person_ids: Vec<Option<i64>> = con
+            .prepare("SELECT person_id FROM pictures_faces WHERE face_id IN (101, 102, 104) ORDER BY face_id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(|row| row.unwrap())
+            .collect();
+        assert_eq!(moved_person_ids, vec![Some(1), Some(1), None]);
+    }
+
+    #[test]
+    fn merge_people_keeps_source_thumbnail_when_target_has_none() {
+        let (mut repo, con) = build_repo();
+        {
+            let con = con.lock().unwrap();
+            insert_person(&con, 1, "Alice");
+            insert_person(&con, 2, "Alicia");
+            insert_face(&con, 101, 1, Some(2), true, true);
+            insert_face(&con, 102, 2, Some(1), false, false);
+        }
+
+        repo.merge_people(PersonId::new(2), PersonId::new(1))
+            .unwrap();
+
+        let con = con.lock().unwrap();
+        let thumbnails: Vec<i64> = con
+            .prepare(
+                "SELECT face_id FROM pictures_faces WHERE person_id = 1 AND is_thumbnail = TRUE",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(|row| row.unwrap())
+            .collect();
+        assert_eq!(thumbnails, vec![101]);
+    }
+
+    #[test]
+    fn merge_people_into_same_person_is_a_no_op() {
+        let (mut repo, con) = build_repo();
+        {
+            let con = con.lock().unwrap();
+            insert_person(&con, 1, "Alice");
+            insert_face(&con, 101, 1, Some(1), true, true);
+        }
+
+        repo.merge_people(PersonId::new(1), PersonId::new(1))
+            .unwrap();
+
+        assert_eq!(repo.all_people().unwrap().len(), 1);
+        let con = con.lock().unwrap();
+        let person_id: i64 = con
+            .query_row(
+                "SELECT person_id FROM pictures_faces WHERE face_id = 101",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(person_id, 1);
     }
 }
