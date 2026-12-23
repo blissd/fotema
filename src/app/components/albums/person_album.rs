@@ -40,6 +40,9 @@ relm4::new_action_group!(PersonActionGroup, "person");
 // Rename a person
 relm4::new_stateless_action!(RenameAction, PersonActionGroup, "rename");
 
+// Merge a person into another person
+relm4::new_stateless_action!(MergeAction, PersonActionGroup, "merge");
+
 // Delete a person
 relm4::new_stateless_action!(DeleteAction, PersonActionGroup, "delete");
 
@@ -69,6 +72,12 @@ pub enum PersonAlbumInput {
     /// Actually rename person
     Rename(String),
 
+    /// Start merge person flow.
+    MergeDialog,
+
+    /// Actually merge person into another person.
+    Merge(people::PersonId),
+
     /// Start delete person flow.
     DeleteDialog,
 
@@ -85,6 +94,9 @@ pub enum PersonAlbumOutput {
 
     /// Person deleted.
     Deleted,
+
+    /// Person merged into another person and deleted.
+    Merged,
 
     /// Person renamed.
     Renamed,
@@ -112,6 +124,7 @@ impl SimpleComponent for PersonAlbum {
             section! {
                 // FIXME I would like to have the person's name in these menu items.
                 &fl!("person-menu-rename") => RenameAction,
+                &fl!("person-menu-merge") => MergeAction,
                 &fl!("person-menu-delete") => DeleteAction,
             }
         }
@@ -196,6 +209,13 @@ impl SimpleComponent for PersonAlbum {
             })
         };
 
+        let merge_action = {
+            let sender = sender.clone();
+            RelmAction::<MergeAction>::new_stateless(move |_| {
+                sender.input(PersonAlbumInput::MergeDialog);
+            })
+        };
+
         let delete_action = {
             let sender = sender.clone();
             RelmAction::<DeleteAction>::new_stateless(move |_| {
@@ -204,6 +224,7 @@ impl SimpleComponent for PersonAlbum {
         };
 
         actions.add_action(rename_action);
+        actions.add_action(merge_action);
         actions.add_action(delete_action);
         actions.register_for_widget(&root);
 
@@ -357,6 +378,111 @@ impl SimpleComponent for PersonAlbum {
                 self.title.set_label(&name);
                 person.name = name;
                 let _ = sender.output(PersonAlbumOutput::Renamed);
+            }
+            PersonAlbumInput::MergeDialog => {
+                let Some(ref person) = self.person else {
+                    info!("Asked to merge person, but no person for album");
+                    return;
+                };
+                let source_person_id = person.person_id;
+                let candidates: Vec<people::Person> = self
+                    .repo
+                    .all_people()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|candidate| candidate.person_id != source_person_id)
+                    .collect();
+
+                if candidates.is_empty() {
+                    let dialog = adw::AlertDialog::builder()
+                        .heading(fl!("person-merge-dialog", "heading"))
+                        .body(fl!("person-merge-dialog", "no-people"))
+                        .close_response("close")
+                        .default_response("close")
+                        .build();
+                    dialog.add_response("close", &fl!("person-merge-dialog", "close-button"));
+                    if let Some(root) = gtk::Widget::root(self.avatar.widget_ref()) {
+                        dialog.present(Some(&root));
+                    } else {
+                        error!("Couldn't get root widget!");
+                    }
+                    return;
+                }
+
+                let source_name = person.name.clone();
+                let people_list = gtk::ListBox::builder()
+                    .css_classes(["boxed-list"])
+                    .activate_on_single_click(true)
+                    .build();
+                let scrolled_window = gtk::ScrolledWindow::builder().build();
+                scrolled_window.set_min_content_height(300);
+                scrolled_window.set_vexpand(true);
+                scrolled_window.set_child(Some(&people_list));
+
+                let dialog = adw::AlertDialog::builder()
+                    .heading(fl!("person-merge-dialog", "heading"))
+                    .body(fl!("person-merge-dialog", "body", name = source_name))
+                    .extra_child(&scrolled_window)
+                    .close_response("cancel")
+                    .default_response("cancel")
+                    .build();
+
+                dialog.add_response("cancel", &fl!("person-merge-dialog", "cancel-button"));
+                dialog.set_default_response(Some("cancel"));
+                dialog.set_close_response("cancel");
+
+                for candidate in candidates {
+                    let avatar = adw::Avatar::builder()
+                        .size(40)
+                        .name(&candidate.name)
+                        .build();
+
+                    if let Some(ref thumbnail_path) = candidate.small_thumbnail_path {
+                        let img = gdk::Texture::from_filename(thumbnail_path).ok();
+                        avatar.set_custom_image(img.as_ref());
+                    }
+
+                    let row = adw::ActionRow::builder()
+                        .title(candidate.name.clone())
+                        .activatable(true)
+                        .build();
+                    row.add_prefix(&avatar);
+
+                    let sender = sender.clone();
+                    let dialog = dialog.clone();
+                    let target_person_id = candidate.person_id;
+                    row.connect_activate(move |_| {
+                        dialog.close();
+                        sender.input(PersonAlbumInput::Merge(target_person_id));
+                    });
+
+                    people_list.append(&row);
+                }
+
+                if let Some(root) = gtk::Widget::root(self.avatar.widget_ref()) {
+                    dialog.present(Some(&root));
+                } else {
+                    error!("Couldn't get root widget!");
+                }
+            }
+            PersonAlbumInput::Merge(target_person_id) => {
+                let Some(ref person) = self.person else {
+                    info!("Asked to merge person, but no person for album");
+                    return;
+                };
+                let source_person_id = person.person_id;
+                info!(
+                    "Merging person {} into {}",
+                    source_person_id, target_person_id
+                );
+
+                if let Err(e) = self.repo.merge_people(source_person_id, target_person_id) {
+                    error!("Failed to merge person: {}", e);
+                    return;
+                }
+                self.person = None;
+                self.picture_ids.clear();
+                let _ = sender.output(PersonAlbumOutput::Merged);
             }
             PersonAlbumInput::DeleteDialog => {
                 let Some(ref person) = self.person else {

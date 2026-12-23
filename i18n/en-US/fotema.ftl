@@ -363,8 +363,19 @@ primary-menu-about = About {-app-name}
 # Menu item to rename a person
 person-menu-rename = Rename person
 
+# Menu item to merge a person into another person
+person-menu-merge = Merge person
+
 # Menu item to delete a person
 person-menu-delete = Delete person
+
+# Person merge dialog
+person-merge-dialog =
+  .heading = Merge person?
+  .body = Select the person to merge { $name } into. All faces associated with { $name } will be associated with the selected person, and { $name } will be deleted.
+  .no-people = There are no other named people to merge with.
+  .cancel-button = Cancel
+  .close-button = Close
 
 # Person delete dialog
 person-delete-dialog =

@@ -276,6 +276,8 @@ pub(super) enum AppMsg {
 
     PersonDeleted,
 
+    PersonMerged,
+
     PersonRenamed,
 
     // A background task has started.
@@ -753,6 +755,7 @@ impl SimpleAsyncComponent for App {
             .forward(sender.input_sender(), |msg| match msg {
                 PersonAlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
                 PersonAlbumOutput::Deleted => AppMsg::PersonDeleted,
+                PersonAlbumOutput::Merged => AppMsg::PersonMerged,
                 PersonAlbumOutput::Renamed => AppMsg::PersonRenamed,
             });
 
@@ -1018,7 +1021,7 @@ impl SimpleAsyncComponent for App {
                 self.person_album.emit(PersonAlbumInput::View(person));
                 self.picture_navigation_view.push_by_tag("person_album");
             }
-            AppMsg::PersonDeleted => {
+            AppMsg::PersonDeleted | AppMsg::PersonMerged => {
                 self.picture_navigation_view.pop();
                 self.people_page.emit(PeopleAlbumInput::Refresh);
             }
