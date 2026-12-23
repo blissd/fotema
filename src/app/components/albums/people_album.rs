@@ -256,6 +256,7 @@ impl SimpleComponent for PeopleAlbum {
             PeopleAlbumInput::EnableFaceDetection => {
                 let mut settings = self.settings_state.read().clone();
                 settings.face_detection_mode = FaceDetectionMode::On;
+                settings.face_detection_enabled_once = true;
                 *self.settings_state.write() = settings;
                 self.refresh();
                 let _ = sender.output(PeopleAlbumOutput::EnableFaceDetection);
@@ -266,7 +267,13 @@ impl SimpleComponent for PeopleAlbum {
 
 impl PeopleAlbum {
     fn refresh(&mut self) {
-        if self.settings_state.read().face_detection_mode == FaceDetectionMode::Off {
+        let settings = self.settings_state.read().clone();
+        let is_face_detection_enabled = settings.face_detection_mode == FaceDetectionMode::On;
+        let mut people = self.repo.all_people().unwrap_or_default();
+        people.sort_by_key(|p| p.name.clone());
+
+        if people.is_empty() && !is_face_detection_enabled && !settings.face_detection_enabled_once
+        {
             self.avatars.set_visible(false);
             self.status.set_visible(true);
             self.status
@@ -279,9 +286,6 @@ impl PeopleAlbum {
             }
             return;
         }
-
-        let mut people = self.repo.all_people().unwrap_or_default();
-        people.sort_by_key(|p| p.name.clone());
 
         self.photo_grid.clear();
 
@@ -302,10 +306,19 @@ impl PeopleAlbum {
             if let Some(child) = self.status.child() {
                 child.set_visible(false);
             }
-            self.status
-                .set_title(&fl!("people-page-status-no-people", "title"));
-            self.status
-                .set_description(Some(&fl!("people-page-status-no-people", "description")));
+            if is_face_detection_enabled {
+                self.status
+                    .set_title(&fl!("people-page-status-no-people", "title"));
+                self.status
+                    .set_description(Some(&fl!("people-page-status-no-people", "description")));
+            } else {
+                self.status
+                    .set_title(&fl!("people-page-status-no-people-disabled", "title"));
+                self.status.set_description(Some(&fl!(
+                    "people-page-status-no-people-disabled",
+                    "description"
+                )));
+            }
         }
 
         self.photo_grid.extend_from_iter(items);

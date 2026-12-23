@@ -18,9 +18,17 @@
       <default>false</default>
       <summary>Show selfies view</summary>
     </key>
+    <key name="show-people-album" type="b">
+      <default>true</default>
+      <summary>Show people album</summary>
+    </key>
     <key name="face-detection-mode" type="s">
       <default>'Off'</default>
       <summary>Enable face detection and person recognition. 'Off', 'Mobile', 'Desktop'.</summary>
+    </key>
+    <key name="face-detection-enabled-once" type="b">
+      <default>false</default>
+      <summary>Has face detection been enabled at least once?</summary>
     </key>
     <key name="album-sort" type="s">
       <default>'Ascending'</default>

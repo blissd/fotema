@@ -151,8 +151,14 @@ pub struct Settings {
     /// Is selfies view enabled?
     pub show_selfies: bool,
 
+    /// Show the people album?
+    pub show_people_album: bool,
+
     /// Enable or disable face detection.
     pub face_detection_mode: FaceDetectionMode,
+
+    /// Has face detection been enabled at least once?
+    pub face_detection_enabled_once: bool,
 
     /// Sorting for albums.
     /// NOTE: doesn't include folder's album.
@@ -205,6 +211,7 @@ pub(super) struct App {
     view_nav: AsyncController<ViewNav>,
 
     show_selfies: bool,
+    show_people_album: bool,
     selfies_page: Controller<Album>,
     videos_page: Controller<Album>,
     motion_page: Controller<Album>,
@@ -475,7 +482,9 @@ impl SimpleAsyncComponent for App {
                                         add_child = &gtk::Box {
                                             set_orientation: gtk::Orientation::Vertical,
                                             container_add: model.people_page.widget(),
-                                        } -> {
+                                        } -> people_stack_page: gtk::StackPage {
+                                            #[watch]
+                                            set_visible: model.show_people_album,
                                             set_title: &fl!("people-page"),
                                             set_name: ViewName::People.as_ref(),
                                         },
@@ -689,6 +698,7 @@ impl SimpleAsyncComponent for App {
         });
 
         let show_selfies = AppWidgets::show_selfies();
+        let show_people_album = settings_state.read().show_people_album;
 
         let motion_page = Album::builder()
             .launch((
@@ -854,6 +864,7 @@ impl SimpleAsyncComponent for App {
             places_page,
             selfies_page,
             show_selfies,
+            show_people_album,
             folders_album,
             folder_album,
 
@@ -933,6 +944,8 @@ impl SimpleAsyncComponent for App {
                 if let Err(e) = App::save_settings(&settings) {
                     error!("Failed to save settings: {}", e);
                 }
+                self.show_selfies = settings.show_selfies;
+                self.show_people_album = settings.show_people_album;
             }
             AppMsg::ToggleSidebar => {
                 let show = self.main_navigation.shows_sidebar();
@@ -1164,11 +1177,13 @@ impl App {
 
         Ok(Settings {
             show_selfies: gio_settings.boolean("show-selfies"),
+            show_people_album: gio_settings.boolean("show-people-album"),
             process_motion_photos: gio_settings.boolean("process-motion-photos"),
             face_detection_mode: FaceDetectionMode::from_str(
                 &gio_settings.string("face-detection-mode"),
             )
             .unwrap_or(FaceDetectionMode::Off),
+            face_detection_enabled_once: gio_settings.boolean("face-detection-enabled-once"),
             album_sort: AlbumSort::from_str(&gio_settings.string("album-sort"))
                 .unwrap_or(AlbumSort::Ascending),
             is_onboarding_complete: gio_settings.boolean("onboarding-complete"),
@@ -1181,8 +1196,13 @@ impl App {
         info!("Saving settings");
         let gio_settings = gio::Settings::new(APP_ID);
         gio_settings.set_boolean("show-selfies", settings.show_selfies)?;
+        gio_settings.set_boolean("show-people-album", settings.show_people_album)?;
         gio_settings.set_boolean("process-motion-photos", settings.process_motion_photos)?;
         gio_settings.set_string("face-detection-mode", settings.face_detection_mode.as_ref())?;
+        gio_settings.set_boolean(
+            "face-detection-enabled-once",
+            settings.face_detection_enabled_once,
+        )?;
         gio_settings.set_string("album-sort", settings.album_sort.as_ref())?;
         gio_settings.set_boolean("onboarding-complete", settings.is_onboarding_complete)?;
         gio_settings.set_string(

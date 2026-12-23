@@ -52,6 +52,11 @@ people-page-status-no-people =
   .description = { -app-name } will look for faces in new photos when launched.
   Name the people in your photos so { -app-name } can make an album for each person.
 
+# Status page shown for people album when face detection is disabled after being enabled.
+people-page-status-no-people-disabled =
+  .title = No people found
+  .description = Face detection is disabled. Enable it in preferences to find and recognize people.
+
 ## Thumbnail decorations
 
 # Label on month album thumbnails.
@@ -232,6 +237,12 @@ prefs-albums-section = Albums
 #   .subtitle - Description of toggle button action.
 prefs-albums-selfies = Selfies
   .subtitle = Shows a separate album for selfies taken on iOS devices. Restart {-app-name} to apply.
+
+# People page enabled or disabled.
+# Attributes:
+#   .subtitle - Description of toggle button action.
+prefs-albums-people = People
+  .subtitle = Show an album of recognized people. Disabling face detection keeps existing people.
 
 # Album sort drop-down menu
 prefs-albums-chronological-sort = Sort order
