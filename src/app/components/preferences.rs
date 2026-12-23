@@ -56,6 +56,8 @@ pub enum PreferencesInput {
     /// Send updated settings
     UpdateShowSelfies(bool),
 
+    UpdateShowPeopleAlbum(bool),
+
     UpdateFaceDetectionMode(FaceDetectionMode),
 
     UpdateProcessMotionPhotos(bool),
@@ -133,6 +135,18 @@ impl SimpleAsyncComponent for PreferencesDialog {
 
                         connect_active_notify[sender] => move |switch| {
                             let _ = sender.input_sender().send(PreferencesInput::UpdateShowSelfies(switch.is_active()));
+                        },
+                    },
+
+                    adw::SwitchRow {
+                        set_title: &fl!("prefs-albums-people"),
+                        set_subtitle: &fl!("prefs-albums-people", "subtitle"),
+
+                        #[watch]
+                        set_active: model.settings.show_people_album,
+
+                        connect_active_notify[sender] => move |switch| {
+                            let _ = sender.input_sender().send(PreferencesInput::UpdateShowPeopleAlbum(switch.is_active()));
                         },
                     },
 
@@ -244,6 +258,11 @@ impl SimpleAsyncComponent for PreferencesDialog {
                 self.settings.show_selfies = show_selfies;
                 *self.settings_state.write() = self.settings.clone();
             }
+            PreferencesInput::UpdateShowPeopleAlbum(show_people_album) => {
+                info!("Update show people album: {}", show_people_album);
+                self.settings.show_people_album = show_people_album;
+                *self.settings_state.write() = self.settings.clone();
+            }
             PreferencesInput::UpdateProcessMotionPhotos(enable) => {
                 info!("Update process motion photos: {:?}", enable);
                 self.settings.process_motion_photos = enable;
@@ -255,6 +274,9 @@ impl SimpleAsyncComponent for PreferencesDialog {
             PreferencesInput::UpdateFaceDetectionMode(mode) => {
                 info!("Update face detection mode: {:?}", mode);
                 self.settings.face_detection_mode = mode;
+                if mode == FaceDetectionMode::On {
+                    self.settings.face_detection_enabled_once = true;
+                }
                 *self.settings_state.write() = self.settings.clone();
                 if mode == FaceDetectionMode::On {
                     let _ = sender.output(PreferencesOutput::EnableFaceDetection);
