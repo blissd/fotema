@@ -3,9 +3,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use relm4::actions::{RelmAction, RelmActionGroup};
+use relm4::adw::prelude::*;
 use relm4::binding::*;
 use relm4::gtk;
 use relm4::gtk::gdk;
+use relm4::gtk::gio;
+use relm4::gtk::gio::prelude::AppInfoExt;
 use relm4::gtk::glib;
 use relm4::gtk::prelude::*;
 use relm4::prelude::*;
@@ -45,6 +48,9 @@ relm4::new_stateless_action!(
     ViewNavActionGroup,
     "ignore_unknown_faces"
 );
+
+// Open the current photo or video with another application.
+relm4::new_stateless_action!(OpenWithAction, ViewNavActionGroup, "open_with");
 
 #[derive(Debug)]
 pub enum ViewNavInput {
@@ -89,6 +95,9 @@ pub enum ViewNavInput {
 
     /// Ignore all unknown faces for item
     IgnoreUnknownFaces,
+
+    /// Open the current photo or video with another application.
+    OpenWith,
 
     // Sort
     Sort(AlbumSort),
@@ -167,6 +176,7 @@ impl SimpleAsyncComponent for ViewNav {
     menu! {
         viewnav_menu: {
             section! {
+                &fl!("viewer-open-with") => OpenWithAction,
                 &fl!("viewer-faces-menu", "restore-ignored") => RestoreIgnoredFacesAction,
                 &fl!("viewer-faces-menu", "ignore-unknown") => IgnoreUnknownFacesAction,
             }
@@ -405,9 +415,17 @@ impl SimpleAsyncComponent for ViewNav {
             })
         };
 
+        let open_with_action = {
+            let sender = sender.clone();
+            RelmAction::<OpenWithAction>::new_stateless(move |_| {
+                sender.input(ViewNavInput::OpenWith);
+            })
+        };
+
         let mut actions = RelmActionGroup::<ViewNavActionGroup>::new();
         actions.add_action(restore_action);
         actions.add_action(ignore_unknown_faces_action);
+        actions.add_action(open_with_action);
         actions.register_for_widget(&root);
 
         let keys = gtk::EventControllerKey::new();
@@ -749,6 +767,85 @@ impl SimpleAsyncComponent for ViewNav {
                 }
 
                 self.view_info.emit(ViewInfoInput::RefreshFaces);
+            }
+            ViewNavInput::OpenWith => {
+                let Some(index) = self.album_index else {
+                    return;
+                };
+                let Some(visual) = self.album.get(index) else {
+                    return;
+                };
+                let path = visual.sandbox_path().clone();
+                let (content_type, _) = gio::content_type_guess(Some(&path), None::<&[u8]>);
+                let mut apps: Vec<gio::AppInfo> = gio::AppInfo::all_for_type(content_type.as_str())
+                    .into_iter()
+                    .filter(|app| app.should_show() && app.supports_files())
+                    .collect();
+                apps.sort_by_key(|app| app.name().to_string().to_lowercase());
+
+                if apps.is_empty() {
+                    let dialog = adw::AlertDialog::builder()
+                        .heading(fl!("viewer-open-with"))
+                        .body(fl!("viewer-open-with-dialog", "no-apps"))
+                        .close_response("close")
+                        .default_response("close")
+                        .build();
+                    dialog.add_response("close", &fl!("viewer-open-with-dialog", "close-button"));
+                    if let Some(root) = gtk::Widget::root(self.carousel.widget_ref()) {
+                        dialog.present(Some(&root));
+                    } else {
+                        error!("Couldn't get root widget!");
+                    }
+                    return;
+                }
+
+                let file_name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                let apps_list = gtk::ListBox::builder()
+                    .css_classes(["boxed-list"])
+                    .activate_on_single_click(true)
+                    .build();
+                let scrolled_window = gtk::ScrolledWindow::builder().build();
+                scrolled_window.set_min_content_height(300);
+                scrolled_window.set_vexpand(true);
+                scrolled_window.set_child(Some(&apps_list));
+
+                let dialog = adw::AlertDialog::builder()
+                    .heading(fl!("viewer-open-with"))
+                    .body(fl!("viewer-open-with-dialog", "body", name = file_name))
+                    .extra_child(&scrolled_window)
+                    .close_response("cancel")
+                    .default_response("cancel")
+                    .build();
+                dialog.add_response("cancel", &fl!("viewer-open-with-dialog", "cancel-button"));
+                dialog.set_default_response(Some("cancel"));
+                dialog.set_close_response("cancel");
+
+                let file = gio::File::for_path(&path);
+                for app in apps {
+                    let row = adw::ActionRow::builder()
+                        .title(app.name().as_str())
+                        .activatable(true)
+                        .build();
+                    let dialog = dialog.clone();
+                    let file = file.clone();
+                    row.connect_activate(move |_| {
+                        if let Err(e) = app.launch(&[file.clone()], None::<&gio::AppLaunchContext>)
+                        {
+                            error!("Failed to open file with {}: {}", app.name(), e);
+                        }
+                        dialog.close();
+                    });
+                    apps_list.append(&row);
+                }
+
+                if let Some(root) = gtk::Widget::root(self.carousel.widget_ref()) {
+                    dialog.present(Some(&root));
+                } else {
+                    error!("Couldn't get root widget!");
+                }
             }
             ViewNavInput::Sort(album_sort) => {
                 self.album_sort = album_sort;
