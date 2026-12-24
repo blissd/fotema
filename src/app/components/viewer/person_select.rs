@@ -21,8 +21,12 @@ pub enum PersonSelectInput {
     /// Present person selector for a give face.
     Activate(FaceId, PathBuf),
 
-    /// Create a new person to associate with a face.
-    NewPerson,
+    /// Filter the people list based on the current search text.
+    Search,
+
+    /// Associate the face with an existing person with the entered name,
+    /// or create a new person if no exact match exists.
+    Submit,
 
     /// Associate a face with a person. Used when user selects person with return key.
     Associate(PersonId),
@@ -44,15 +48,18 @@ pub struct PersonSelect {
     /// Avatar for face to associate with person.
     avatar: adw::Avatar,
 
-    /// Input box for new person name... and search, if I can get it to work.
+    /// Input box for new person name and search.
     face_name: gtk::Entry,
 
-    /// List of avatars for people
+    /// List of avatars for people.
     people_list: gtk::ListBox,
 
-    /// List of person IDs of people.
-    /// MUST be in same order as people_list.
-    all_people: Vec<PersonId>,
+    /// All known people loaded when the selector is activated.
+    all_people: Vec<people::Person>,
+
+    /// Person IDs of people currently shown in `people_list`.
+    /// MUST be in same order as `people_list`.
+    shown_people: Vec<PersonId>,
 
     /// ID of face to associate with person,
     face_id: Option<FaceId>,
@@ -107,6 +114,7 @@ impl SimpleAsyncComponent for PersonSelect {
 
         {
             let people_list2 = people_list.clone();
+            let sender = sender.clone();
             people_list.connect_row_activated(move |_, row| {
                 debug!("activated = {:?}", row);
                 if let Some(index) = people_list2.index_of_child(row) {
@@ -123,6 +131,20 @@ impl SimpleAsyncComponent for PersonSelect {
             debug!("selected = {:?}", row);
         });
 
+        {
+            let sender = sender.clone();
+            face_name.connect_changed(move |_| {
+                sender.input(PersonSelectInput::Search);
+            });
+        }
+
+        {
+            let sender = sender.clone();
+            face_name.connect_activate(move |_| {
+                sender.input(PersonSelectInput::Submit);
+            });
+        }
+
         let widgets = view_output!();
 
         let model = Self {
@@ -131,6 +153,7 @@ impl SimpleAsyncComponent for PersonSelect {
             face_name,
             people_list,
             all_people: vec![],
+            shown_people: vec![],
             face_id: None,
         };
 
@@ -142,49 +165,56 @@ impl SimpleAsyncComponent for PersonSelect {
             PersonSelectInput::Activate(face_id, thumbnail) => {
                 debug!("Activate for face {}", face_id);
 
-                self.people_list.remove_all();
-                self.all_people.clear();
-                self.face_name.set_text("");
                 self.face_id = Some(face_id);
+                self.all_people = self.people_repo.all_people().unwrap_or_default();
 
-                {
-                    let sender = sender.clone();
-                    self.face_name.connect_activate(move |_| {
-                        debug!("Face name entry activated.");
-                        sender.input(PersonSelectInput::NewPerson);
-                    });
-                }
+                // Clear any previous search text. A change event will queue a Search
+                // update, but populate the list now so it is ready immediately.
+                self.face_name.set_text("");
 
                 let img = gdk::Texture::from_filename(&thumbnail).ok();
                 self.avatar.set_custom_image(img.as_ref());
 
-                let people = self.people_repo.all_people().unwrap_or_default();
-
-                for person in people {
-                    let avatar = adw::Avatar::builder().size(50).name(&person.name).build();
-
-                    if let Some(thumbnail_path) = person.small_thumbnail_path {
-                        let img = gdk::Texture::from_filename(&thumbnail_path).ok();
-                        avatar.set_custom_image(img.as_ref());
-                    }
-
-                    let row = adw::ActionRow::builder()
-                        .title(person.name)
-                        .activatable(true)
-                        .build();
-
-                    row.add_prefix(&avatar);
-
-                    {
-                        let sender = sender.clone();
-                        row.connect_activate(move |_| {
-                            sender.input(PersonSelectInput::Associate(person.person_id));
-                        });
-                    }
-
-                    self.people_list.append(&row);
-                    self.all_people.push(person.person_id);
+                self.populate_people_list(&sender);
+            }
+            PersonSelectInput::Search => {
+                if self.face_id.is_some() {
+                    self.populate_people_list(&sender);
                 }
+            }
+            PersonSelectInput::Submit => {
+                let Some(face_id) = self.face_id else {
+                    return;
+                };
+
+                let name = self.face_name.text().trim().to_string();
+                if name.is_empty() {
+                    return;
+                }
+
+                let name_lower = name.to_lowercase();
+                let existing_person_id = self
+                    .all_people
+                    .iter()
+                    .find(|person| person.name.trim().to_lowercase() == name_lower)
+                    .map(|person| person.person_id);
+
+                if let Some(person_id) = existing_person_id {
+                    debug!(
+                        "Associating face {} with existing person {}",
+                        face_id, person_id
+                    );
+                    if let Err(e) = self.people_repo.mark_as_person(face_id, person_id) {
+                        error!("Failed associating face with person: {:?}", e);
+                    }
+                } else {
+                    debug!("Face {} is a new person named {}", face_id, name);
+                    if let Err(e) = self.people_repo.add_person(face_id, &name) {
+                        error!("Failed adding new person: {:?}", e);
+                    }
+                }
+
+                self.finish(&sender);
             }
             PersonSelectInput::Associate(person_id) => {
                 if let Some(face_id) = self.face_id {
@@ -193,39 +223,74 @@ impl SimpleAsyncComponent for PersonSelect {
                         error!("Failed associating face with person: {:?}", e);
                     }
                 }
-                self.people_list.remove_all();
-                self.all_people.clear();
-                let _ = sender.output(PersonSelectOutput::Done);
+                self.finish(&sender);
             }
             PersonSelectInput::AssociateByIndex(person_id_index) => {
-                if let (Some(face_id), Some(person_id)) =
-                    (self.face_id, self.all_people.get(person_id_index))
-                {
+                if let (Some(face_id), Some(person_id)) = (
+                    self.face_id,
+                    self.shown_people.get(person_id_index).copied(),
+                ) {
                     debug!(
-                        "Associating face {} with person {} by idnex",
+                        "Associating face {} with person {} by index",
                         face_id, person_id
                     );
-                    if let Err(e) = self.people_repo.mark_as_person(face_id, *person_id) {
+                    if let Err(e) = self.people_repo.mark_as_person(face_id, person_id) {
                         error!("Failed associating face with person: {:?}", e);
                     }
                 }
-                self.people_list.remove_all();
-                self.all_people.clear();
-                let _ = sender.output(PersonSelectOutput::Done);
-            }
-            PersonSelectInput::NewPerson => {
-                if let Some(face_id) = self.face_id {
-                    debug!("Face {} is a new person", face_id);
-                    let name = self.face_name.text().to_string();
-                    if let Err(e) = self.people_repo.add_person(face_id, &name) {
-                        error!("Failed adding new person: {:?}", e);
-                    }
-                }
-                self.people_list.remove_all();
-                self.all_people.clear();
-                self.face_id = None;
-                let _ = sender.output(PersonSelectOutput::Done);
+                self.finish(&sender);
             }
         }
+    }
+}
+
+impl PersonSelect {
+    fn populate_people_list(&mut self, sender: &AsyncComponentSender<Self>) {
+        self.people_list.remove_all();
+        self.shown_people.clear();
+
+        let query = self.face_name.text().trim().to_lowercase();
+        let people = self.all_people.clone();
+
+        for person in people {
+            if !query.is_empty() && !person.name.to_lowercase().contains(&query) {
+                continue;
+            }
+
+            let avatar = adw::Avatar::builder()
+                .size(50)
+                .name(&person.name)
+                .build();
+
+            if let Some(ref thumbnail_path) = person.small_thumbnail_path {
+                let img = gdk::Texture::from_filename(thumbnail_path).ok();
+                avatar.set_custom_image(img.as_ref());
+            }
+
+            let row = adw::ActionRow::builder()
+                .title(person.name.clone())
+                .activatable(true)
+                .build();
+
+            row.add_prefix(&avatar);
+
+            let person_id = person.person_id;
+            let sender = AsyncComponentSender::clone(sender);
+            row.connect_activate(move |_| {
+                sender.input(PersonSelectInput::Associate(person_id));
+            });
+
+            self.people_list.append(&row);
+            self.shown_people.push(person_id);
+        }
+    }
+
+    fn finish(&mut self, sender: &AsyncComponentSender<Self>) {
+        self.face_id = None;
+        self.face_name.set_text("");
+        self.people_list.remove_all();
+        self.shown_people.clear();
+        self.all_people.clear();
+        let _ = sender.output(PersonSelectOutput::Done);
     }
 }
