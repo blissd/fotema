@@ -18,6 +18,7 @@ use relm4::*;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use super::album_filter::AlbumFilter;
 use super::album_sort::AlbumSort;
@@ -25,6 +26,9 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::adaptive;
+use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::progress_monitor::ProgressMonitor as _;
 
 use tracing::{debug, info};
 
@@ -60,6 +64,9 @@ pub enum AlbumInput {
     // Scroll offset, in pixels.
     ScrollOffset(f64),
 
+    // Thumbnail generation state has been updated (e.g. a thumbnail is ready).
+    ThumbnailState(ThumbnailState),
+
     // Scroll to top of photo grid, regardless of sort order
     ScrollToTop,
 }
@@ -81,6 +88,10 @@ struct PhotoGridItem {
     edge_length: I32Binding,
 
     thumbnailer: Rc<Thumbnailer>,
+
+    // Incremented when a new thumbnail has been generated for this visual,
+    // so bind() knows to reload the image.
+    thumbnail_version: u64,
 }
 
 struct PhotoGridItemWidgets {
@@ -174,6 +185,13 @@ impl RelmGridItem for PhotoGridItem {
             widgets.is_bound = true;
         }
 
+        // NOTE thumbnail_version is bumped when a thumbnail is generated,
+        // which nudges the filter and causes GTK to re-run bind, picking up
+        // the newly generated thumbnail. The version value itself is unused,
+        // but referencing it here avoids a dead-code warning and documents
+        // that bind must always re-read from disk.
+        let _ = self.thumbnail_version;
+
         let thumbnail_size = if self.edge_length.value() == NARROW_EDGE_LENGTH {
             ThumbnailSize::Normal
         } else {
@@ -250,6 +268,13 @@ pub struct Album {
     sort: AlbumSort,
     edge_length: I32Binding,
     thumbnailer: Rc<Thumbnailer>,
+
+    /// Sender for requesting lazy thumbnail generation.
+    lazy_sender: relm4::Sender<LazyThumbnailTaskInput>,
+
+    /// Monotonic counter for assigning priority to lazy thumbnail requests.
+    /// Larger = more recently requested.
+    lazy_counter: Arc<AtomicU64>,
 }
 
 #[relm4::component(pub)]
@@ -260,6 +285,7 @@ impl SimpleComponent for Album {
         ViewName,
         AlbumFilter,
         Rc<Thumbnailer>,
+        relm4::Sender<LazyThumbnailTaskInput>,
     );
     type Input = AlbumInput;
     type Output = AlbumOutput;
@@ -290,7 +316,7 @@ impl SimpleComponent for Album {
     }
 
     fn init(
-        (state, active_view, view_name, filter, thumbnailer): Self::Init,
+        (state, active_view, view_name, filter, thumbnailer, lazy_sender): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -306,6 +332,8 @@ impl SimpleComponent for Album {
             sort: AlbumSort::default(),
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
             thumbnailer,
+            lazy_sender,
+            lazy_counter: Arc::new(AtomicU64::new(0)),
         };
 
         model.update_filter();
@@ -321,6 +349,7 @@ impl SimpleComponent for Album {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
+                self.queue_lazy_thumbnails();
             }
             AlbumInput::Refresh => {
                 if *self.active_view.read() == self.view_name {
@@ -375,7 +404,15 @@ impl SimpleComponent for Album {
             AlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
+            AlbumInput::ThumbnailState(st) => {
+                // A thumbnail has become ready (or failed). Update any grid
+                // item that is currently bound and whose thumbnail has changed.
+                self.apply_thumbnail_state(&st);
+            }
             AlbumInput::ScrollOffset(offset) => {
+                // Scrolling changes which items are visible, so the set of
+                // lazily generated thumbnails may need updating.
+                self.queue_lazy_thumbnails();
                 let _ = sender.output(AlbumOutput::ScrollOffset(offset));
             }
         }
@@ -391,6 +428,7 @@ impl Album {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
                     thumbnailer: self.thumbnailer.clone(),
+                    thumbnail_version: 0,
                 })
                 .collect::<Vec<PhotoGridItem>>()
         };
@@ -415,5 +453,92 @@ impl Album {
         let filter = self.filter.clone();
         self.photo_grid
             .add_filter(move |item| filter.clone().filter(&item.visual));
+    }
+
+    /// Request lazy thumbnail generation for visuals in the visible viewport
+    /// that don't have a thumbnail yet.
+    ///
+    /// The grid's scroll position and viewport height give the row range that
+    /// is visible, and the number of tiles per row gives the item range.
+    /// Items in that range without a thumbnail get a `Generate` request with a
+    /// priority from a monotonic counter, so most recently requested items are
+    /// generated first.
+    fn queue_lazy_thumbnails(&mut self) {
+        if self.photo_grid.is_empty() {
+            return;
+        }
+
+        let Some(vadj) = self.photo_grid.view.vadjustment() else {
+            return;
+        };
+        let viewport_start = vadj.value();
+        let viewport_height = vadj.page_size();
+        if viewport_height <= 0.0 {
+            return;
+        }
+
+        let edge_length = self.edge_length.value() as f64;
+        if edge_length <= 0.0 {
+            return;
+        }
+
+        // Rows visible, with one row of slack either side to cover partially
+        // visible rows and fast scrolling.
+        let rows_per_screen = (viewport_height / edge_length).ceil();
+        let first_row = (viewport_start / edge_length).floor() - 1.0;
+        let first_row = first_row.max(0.0);
+        let last_row = first_row + rows_per_screen + 2.0;
+
+        // Tiles per row from the grid's actual allocated width.
+        let grid_width = self.photo_grid.view.width() as f64;
+        let per_row = (grid_width / edge_length).floor().max(1.0);
+
+        let first_index = (first_row * per_row) as usize;
+        let last_index =
+            (((last_row + 1.0) * per_row) as usize).min(self.photo_grid.len() as usize);
+
+        for index in first_index..last_index {
+            let Some(item) = self.photo_grid.get(index as u32) else {
+                continue;
+            };
+            let borrowed = item.borrow();
+            let has_thumbnail = self
+                .thumbnailer
+                .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
+                .is_some();
+            if has_thumbnail {
+                continue;
+            }
+            let visual_id = borrowed.visual.visual_id.clone();
+            drop(borrowed);
+            let priority = self.lazy_counter.fetch_add(1, AtomicOrdering::Relaxed);
+            let _ = self
+                .lazy_sender
+                .send(LazyThumbnailTaskInput::Generate(visual_id, priority));
+        }
+    }
+
+    /// Update grid items whose thumbnails have become ready or have failed to generate.
+    fn apply_thumbnail_state(&mut self, st: &ThumbnailState) {
+        if st.ready.is_empty() {
+            return;
+        }
+
+        // A ready thumbnail means the file now exists on disk. Update each
+        // matching grid item in place and nudge the filter so GTK re-runs
+        // bind() on visible items, which re-reads the thumbnail path.
+        let mut changed = false;
+        for id in &st.ready {
+            if let Some(index) = self.photo_grid.find(|item| item.visual.visual_id == *id) {
+                if let Some(item) = self.photo_grid.get(index) {
+                    item.borrow_mut().thumbnail_version += 1;
+                    changed = true;
+                }
+            }
+        }
+
+        if changed {
+            self.photo_grid.notify_filter_changed(0);
+        }
     }
 }

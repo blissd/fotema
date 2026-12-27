@@ -72,6 +72,8 @@ use self::background::bootstrap::{
     Bootstrap, BootstrapInput, BootstrapOutput, MediaType, TaskName, ThumbnailType,
 };
 
+use self::background::lazy_thumbnail_task::{LazyThumbnailTask, LazyThumbnailTaskInput};
+
 use self::components::progress_monitor::ProgressMonitor;
 use self::components::progress_panel::ProgressPanel;
 
@@ -172,10 +174,18 @@ pub struct Settings {
     /// Should the database be cleaned
     /// https://github.com/blissd/fotema/issues/301
     pub should_db_clean: bool,
+
+    /// Generate thumbnails for the entire library in the background?
+    /// If disabled, thumbnails are only generated on demand for visible items.
+    pub background_thumbnails_enabled: bool,
 }
 
 /// Active settings
 type SettingsState = Arc<relm4::SharedState<Settings>>;
+
+/// Readiness of thumbnails for visuals, published by the lazy thumbnail task
+/// and subscribed to by album views.
+type ThumbnailSharedState = Arc<relm4::SharedState<background::thumbnail_state::ThumbnailState>>;
 
 /// Currently visible view
 /// This allows a view to know if it is visible or not and to lazily load
@@ -245,6 +255,9 @@ pub(super) struct App {
     banner: adw::Banner,
 
     settings_state: SettingsState,
+
+    /// Lazy thumbnail generation worker.
+    lazy_thumbnail_task: WorkerController<LazyThumbnailTask>,
 }
 
 #[derive(Debug)]
@@ -606,6 +619,25 @@ impl SimpleAsyncComponent for App {
             Err(e) => error!("Failed loading settings: {}", e),
         }
 
+        let thumbnail_state: ThumbnailSharedState = Arc::new(relm4::SharedState::new());
+
+        let photo_thumbnailer =
+            fotema_core::photo::PhotoThumbnailer::build((*thumbnailer).clone()).unwrap();
+        let video_thumbnailer =
+            fotema_core::video::VideoThumbnailer::build((*thumbnailer).clone()).unwrap();
+
+        let lazy_thumbnail_task = LazyThumbnailTask::builder()
+            .detach_worker((
+                con.clone(),
+                photo_thumbnailer,
+                video_thumbnailer,
+                state.clone(),
+                thumbnail_state.clone(),
+            ))
+            .detach();
+
+        let lazy_thumbnail_sender = lazy_thumbnail_task.sender().clone();
+
         settings_state.subscribe(sender.input_sender(), |settings| {
             AppMsg::SettingsChanged(settings.clone())
         });
@@ -645,6 +677,7 @@ impl SimpleAsyncComponent for App {
                 active_view.clone(),
                 adaptive_layout.clone(),
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 LibraryOutput::View(id) => AppMsg::View(id, AlbumFilter::All),
@@ -676,6 +709,7 @@ impl SimpleAsyncComponent for App {
                 ViewName::Selfies,
                 AlbumFilter::Selfies,
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -687,6 +721,9 @@ impl SimpleAsyncComponent for App {
         settings_state.subscribe(selfies_page.sender(), |settings| {
             AlbumInput::Sort(settings.album_sort)
         });
+        thumbnail_state.subscribe(selfies_page.sender(), |st| {
+            AlbumInput::ThumbnailState(st.clone())
+        });
 
         let show_selfies = AppWidgets::show_selfies();
 
@@ -697,6 +734,7 @@ impl SimpleAsyncComponent for App {
                 ViewName::Animated,
                 AlbumFilter::Motion,
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -708,6 +746,9 @@ impl SimpleAsyncComponent for App {
         settings_state.subscribe(motion_page.sender(), |settings| {
             AlbumInput::Sort(settings.album_sort)
         });
+        thumbnail_state.subscribe(motion_page.sender(), |st| {
+            AlbumInput::ThumbnailState(st.clone())
+        });
 
         let videos_page = Album::builder()
             .launch((
@@ -716,6 +757,7 @@ impl SimpleAsyncComponent for App {
                 ViewName::Videos,
                 AlbumFilter::Videos,
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -726,6 +768,9 @@ impl SimpleAsyncComponent for App {
         adaptive_layout.subscribe(videos_page.sender(), |layout| AlbumInput::Adapt(*layout));
         settings_state.subscribe(videos_page.sender(), |settings| {
             AlbumInput::Sort(settings.album_sort)
+        });
+        thumbnail_state.subscribe(videos_page.sender(), |st| {
+            AlbumInput::ThumbnailState(st.clone())
         });
 
         let people_page = PeopleAlbum::builder()
@@ -749,6 +794,7 @@ impl SimpleAsyncComponent for App {
                 people_repo.clone(),
                 active_view.clone(),
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 PersonAlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -762,6 +808,9 @@ impl SimpleAsyncComponent for App {
         });
         settings_state.subscribe(person_album.sender(), |settings| {
             PersonAlbumInput::Sort(settings.album_sort)
+        });
+        thumbnail_state.subscribe(person_album.sender(), |st| {
+            PersonAlbumInput::ThumbnailState(st.clone())
         });
 
         let places_page = PlacesAlbum::builder()
@@ -781,7 +830,12 @@ impl SimpleAsyncComponent for App {
         });
 
         let folders_album = FoldersAlbum::builder()
-            .launch((state.clone(), active_view.clone(), thumbnailer.clone()))
+            .launch((
+                state.clone(),
+                active_view.clone(),
+                thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
+            ))
             .forward(sender.input_sender(), |msg| match msg {
                 FoldersAlbumOutput::FolderSelected(path) => AppMsg::ViewFolder(path),
             });
@@ -798,6 +852,7 @@ impl SimpleAsyncComponent for App {
                 ViewName::Folder,
                 AlbumFilter::None,
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -808,6 +863,9 @@ impl SimpleAsyncComponent for App {
         adaptive_layout.subscribe(folder_album.sender(), |layout| AlbumInput::Adapt(*layout));
         settings_state.subscribe(folder_album.sender(), |settings| {
             AlbumInput::Sort(settings.album_sort)
+        });
+        thumbnail_state.subscribe(folder_album.sender(), |st| {
+            AlbumInput::ThumbnailState(st.clone())
         });
 
         let about_dialog = AboutDialog::builder().launch(root.clone()).detach();
@@ -869,6 +927,8 @@ impl SimpleAsyncComponent for App {
             banner: banner.clone(),
 
             settings_state: settings_state.clone(),
+
+            lazy_thumbnail_task,
         };
 
         let widgets = view_output!();
@@ -1138,6 +1198,11 @@ impl SimpleAsyncComponent for App {
 
                 self.bootstrap
                     .emit(BootstrapInput::Configure(settings.library_base_dir.clone()));
+                self.lazy_thumbnail_task
+                    .sender()
+                    .emit(LazyThumbnailTaskInput::Configure(
+                        settings.library_base_dir.clone(),
+                    ));
                 self.picture_navigation_view.set_visible(true);
                 self.onboard_view.set_visible(false);
             }
@@ -1174,6 +1239,7 @@ impl App {
             is_onboarding_complete: gio_settings.boolean("onboarding-complete"),
             library_base_dir,
             should_db_clean: gio_settings.boolean("should-db-clean"),
+            background_thumbnails_enabled: gio_settings.boolean("background-thumbnails-enabled"),
         })
     }
 
@@ -1190,6 +1256,10 @@ impl App {
             &path_encoding::to_base64(&settings.library_base_dir.sandbox_path),
         )?;
         gio_settings.set_boolean("should-db-clean", settings.should_db_clean)?;
+        gio_settings.set_boolean(
+            "background-thumbnails-enabled",
+            settings.background_thumbnails_enabled,
+        )?;
         Ok(())
     }
 }

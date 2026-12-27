@@ -15,6 +15,7 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::adaptive;
+use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::{
     album::{Album, AlbumInput, AlbumOutput},
     album_filter::AlbumFilter,
@@ -75,6 +76,9 @@ pub enum PersonAlbumInput {
     /// Actually delete person.
     Delete,
 
+    /// Thumbnail generation state has been updated
+    ThumbnailState(ThumbnailState),
+
     Sort(AlbumSort),
 }
 
@@ -103,7 +107,13 @@ pub struct PersonAlbum {
 
 #[relm4::component(pub)]
 impl SimpleComponent for PersonAlbum {
-    type Init = (SharedState, people::Repository, ActiveView, Rc<Thumbnailer>);
+    type Init = (
+        SharedState,
+        people::Repository,
+        ActiveView,
+        Rc<Thumbnailer>,
+        relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
+    );
     type Input = PersonAlbumInput;
     type Output = PersonAlbumOutput;
 
@@ -147,7 +157,7 @@ impl SimpleComponent for PersonAlbum {
     }
 
     fn init(
-        (state, repo, active_view, thumbnailer): Self::Init,
+        (state, repo, active_view, thumbnailer, lazy_thumbnail_sender): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -163,6 +173,7 @@ impl SimpleComponent for PersonAlbum {
                 ViewName::Person,
                 AlbumFilter::None,
                 thumbnailer,
+                lazy_thumbnail_sender,
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => PersonAlbumInput::Selected(id),
@@ -390,6 +401,9 @@ impl SimpleComponent for PersonAlbum {
                 } else {
                     error!("Couldn't get root widget!");
                 }
+            }
+            PersonAlbumInput::ThumbnailState(st) => {
+                self.album.sender().emit(AlbumInput::ThumbnailState(st));
             }
             PersonAlbumInput::Delete => {
                 let Some(ref person) = self.person else {

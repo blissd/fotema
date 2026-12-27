@@ -12,6 +12,8 @@ use relm4::binding::*;
 use relm4::gtk;
 use relm4::gtk::gdk;
 use relm4::gtk::gdk_pixbuf;
+use relm4::gtk::prelude::AdjustmentExt;
+use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
 use relm4::*;
@@ -24,6 +26,7 @@ use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
+use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 
 use tracing::{Level, event, info};
 
@@ -67,6 +70,9 @@ pub enum FoldersAlbumInput {
     /// and have only observed this behaviour on the folders album view. As a work around, send
     /// a no-op message to trigger a view redraw.
     Noop,
+
+    // Request lazy generation of thumbnails for the visible viewport.
+    QueueLazyThumbnails,
 }
 
 #[derive(Debug)]
@@ -164,11 +170,22 @@ pub struct FoldersAlbum {
     photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
     thumbnailer: Rc<Thumbnailer>,
+
+    /// Sender for requesting lazy thumbnail generation.
+    lazy_sender: relm4::Sender<LazyThumbnailTaskInput>,
+
+    /// Monotonic counter for assigning priority to lazy thumbnail requests.
+    lazy_counter: Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[relm4::component(pub)]
 impl SimpleComponent for FoldersAlbum {
-    type Init = (SharedState, ActiveView, Rc<Thumbnailer>);
+    type Init = (
+        SharedState,
+        ActiveView,
+        Rc<Thumbnailer>,
+        relm4::Sender<LazyThumbnailTaskInput>,
+    );
     type Input = FoldersAlbumInput;
     type Output = FoldersAlbumOutput;
 
@@ -189,7 +206,7 @@ impl SimpleComponent for FoldersAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer): Self::Init,
+        (state, active_view, thumbnailer, lazy_sender): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -201,6 +218,8 @@ impl SimpleComponent for FoldersAlbum {
             photo_grid,
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
             thumbnailer,
+            lazy_sender,
+            lazy_counter: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         };
 
         let pictures_box = &model.photo_grid.view;
@@ -220,6 +239,7 @@ impl SimpleComponent for FoldersAlbum {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
+                sender.input(FoldersAlbumInput::QueueLazyThumbnails);
             }
             FoldersAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Folders {
@@ -249,6 +269,9 @@ impl SimpleComponent for FoldersAlbum {
             }
             FoldersAlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
+            }
+            FoldersAlbumInput::QueueLazyThumbnails => {
+                self.queue_lazy_thumbnails();
             }
         }
     }
@@ -283,5 +306,60 @@ impl FoldersAlbum {
         self.photo_grid.extend_from_iter(pictures);
 
         // NOTE folder view is not sorted by a timestamp, so don't scroll to end.
+    }
+
+    /// Request lazy thumbnail generation for visuals in the visible viewport.
+    fn queue_lazy_thumbnails(&mut self) {
+        if self.photo_grid.is_empty() {
+            return;
+        }
+
+        let Some(vadj) = self.photo_grid.view.vadjustment() else {
+            return;
+        };
+        let viewport_start = vadj.value();
+        let viewport_height = vadj.page_size();
+        if viewport_height <= 0.0 {
+            return;
+        }
+
+        let edge_length = self.edge_length.value() as f64;
+        if edge_length <= 0.0 {
+            return;
+        }
+
+        let rows_per_screen = (viewport_height / edge_length).ceil();
+        let first_row = (viewport_start / edge_length).floor() - 1.0;
+        let first_row = first_row.max(0.0);
+        let last_row = first_row + rows_per_screen + 2.0;
+
+        let grid_width = self.photo_grid.view.width() as f64;
+        let per_row = (grid_width / edge_length).floor().max(1.0);
+
+        let first_index = (first_row * per_row) as usize;
+        let last_index =
+            (((last_row + 1.0) * per_row) as usize).min(self.photo_grid.len() as usize);
+
+        for index in first_index..last_index {
+            let Some(item) = self.photo_grid.get(index as u32) else {
+                continue;
+            };
+            let borrowed = item.borrow();
+            let has_thumbnail = self
+                .thumbnailer
+                .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
+                .is_some();
+            if has_thumbnail {
+                continue;
+            }
+            let visual_id = borrowed.visual.visual_id.clone();
+            drop(borrowed);
+            let priority = self
+                .lazy_counter
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let _ = self
+                .lazy_sender
+                .send(LazyThumbnailTaskInput::Generate(visual_id, priority));
+        }
     }
 }

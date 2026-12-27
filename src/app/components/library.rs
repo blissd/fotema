@@ -80,6 +80,7 @@ impl SimpleComponent for Library {
         ActiveView,
         Arc<adaptive::LayoutState>,
         Rc<Thumbnailer>,
+        relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
     );
     type Input = LibraryInput;
     type Output = LibraryOutput;
@@ -94,7 +95,7 @@ impl SimpleComponent for Library {
     }
 
     fn init(
-        (state, active_view, layout_state, thumbnailer): Self::Init,
+        (state, active_view, layout_state, thumbnailer, lazy_thumbnail_sender): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -105,6 +106,7 @@ impl SimpleComponent for Library {
                 ViewName::All,
                 AlbumFilter::All,
                 thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => LibraryInput::View(id),
@@ -115,7 +117,12 @@ impl SimpleComponent for Library {
         layout_state.subscribe(all_album.sender(), |layout| AlbumInput::Adapt(*layout));
 
         let months_album = MonthsAlbum::builder()
-            .launch((state.clone(), active_view.clone(), thumbnailer.clone()))
+            .launch((
+                state.clone(),
+                active_view.clone(),
+                thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
+            ))
             .forward(sender.input_sender(), |msg| match msg {
                 MonthsAlbumOutput::MonthSelected(ym) => LibraryInput::GoToMonth(ym),
             });
@@ -126,7 +133,12 @@ impl SimpleComponent for Library {
         });
 
         let years_album = YearsAlbum::builder()
-            .launch((state.clone(), active_view.clone(), thumbnailer))
+            .launch((
+                state.clone(),
+                active_view.clone(),
+                thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
+            ))
             .forward(sender.input_sender(), |msg| match msg {
                 YearsAlbumOutput::YearSelected(year) => LibraryInput::GoToYear(year),
             });
