@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: © 2026 David Bliss
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: PR DCO
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require Signed-off-by on all commits
+        uses: dcoapp/app@113757536857a840e6b607a35547d7c696dfd1dd # v1.0.0
