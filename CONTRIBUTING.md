@@ -38,8 +38,10 @@ expected, what happened, and how to reproduce it.
 - Run `just devel` before pushing so that local builds and pre-commit hooks
   pass.
 - New and modified files must carry REUSE/SPDX licence headers
-  (Fotema is licensed GPL-3.0-or-later). This is checked by CI. Do not let a
-  tool invent licence headers: add them deliberately and correctly.
+  (Fotema's code is licensed GPL-3.0-or-later; non-code assets may carry
+  their own licences, see existing file headers). This is checked by CI.
+  Do not let a tool invent licence headers: add them deliberately and
+  correctly.
 - Fill out the pull request template, including the AI disclosure section.
 
 ## Developer Certificate of Origin (DCO)
@@ -76,28 +78,35 @@ your own commits.
 ## AI contribution policy
 
 AI assistance is permitted, but must be disclosed in the pull request
-template: which tool you used, what it was used for, and — importantly — what
-changed when you reviewed the AI-generated code. Reviewers expect a concrete
-account of your corrections, rewrites, or deletions; rubber-stamping AI output
-is not acceptable.
+template: what it was used for, and — importantly — what changed when you
+reviewed the AI-generated code. Reviewers expect a concrete account of your
+corrections, rewrites, or deletions; rubber-stamping AI output is not
+acceptable.
 
 You, the human contributor, are the sole licence-grantor. You take full
 responsibility that contributions are original or correctly licensed under
 GPL-3.0-or-later. Treat AI tools like a search engine: convenient and
-fallible, and incapable of granting you any rights. Output that may derive
-from GPL-incompatible sources cannot be accepted.
+fallible, and incapable of granting you any rights.
 
-AI-generated code must meet the same standards as human-written code: correct
-REUSE/SPDX headers, project style, and real testing. Bulk AI-generated
-contributions (mass refactors, generated translations, boilerplate) may be
-declined at maintainer discretion.
+Watch for signs that AI output reproduces existing code rather than composing
+something new: the tool names a project or package it "found" the code in;
+it emits a licence header, copyright notice, or attribution you didn't supply;
+or the code is in a style, idiom, or language unlike anything you prompted
+for. If you see any of these, don't submit that output as-is — identify the
+upstream source and check its licence is GPL-3.0-compatible, or rewrite the
+code yourself. When in doubt, say so in the pull request description rather
+than guessing.
+
+AI-assisted code must pass the project's tests and linters like any other
+contribution. Bulk AI-generated contributions (mass refactors, generated
+translations, boilerplate) may be declined at maintainer discretion.
 
 ### Why we ask
 
-Fotema is licensed GPL-3.0-or-later. Contributors grant that licence and
-assert they have the right to do so (GPL-3.0 §7 and §9). Most jurisdictions
-require a human author for copyright, so purely machine-generated output sits
-in a grey zone that weakens the project's ability to enforce its licence.
-Disclosure keeps that grey area visible, and review evidence — knowing what
-you changed — is the practical defence against licence-poisoned output from
-models trained on incompatible code.
+Fotema's code is licensed GPL-3.0-or-later. Contributors grant that licence
+and assert they have the right to do so (GPL-3.0 §7 and §9). Most
+jurisdictions require a human author for copyright, so purely machine-generated
+output sits in a grey zone that weakens the project's ability to enforce its
+licence. Disclosure keeps that grey area visible, and review evidence — knowing
+what you changed — is the practical defence against licence-poisoned output
+from models trained on incompatible code.

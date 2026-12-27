@@ -20,6 +20,12 @@ SPDX-FileCopyrightText = "© 2024 David Bliss <david@fotema.app>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+path = ".github/PULL_REQUEST_TEMPLATE.md"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "© 2026 David Bliss <david@fotema.app>"
+SPDX-License-Identifier = "GFDL-1.3-or-later"
+
+[[annotations]]
 path = "Cargo.lock"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "© 2024 David Bliss <david@fotema.app>"
