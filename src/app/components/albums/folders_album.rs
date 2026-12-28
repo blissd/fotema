@@ -210,6 +210,12 @@ pub struct FoldersAlbum {
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen.
     scroll_trigger: thumbnail_grid::ScrollTrigger,
+
+    /// Thumbnail-state ids already applied to grid items, so each ready or
+    /// failed thumbnail triggers a repaint once. Optimization to stop the UI
+    /// from freezing: without it, every state-change notification repainted
+    /// (re-decoded) every already-ready thumbnail on the main thread.
+    applied_thumbnails: std::collections::HashSet<fotema_core::visual::VisualId>,
 }
 
 #[relm4::component(pub)]
@@ -272,6 +278,7 @@ impl SimpleComponent for FoldersAlbum {
                 let sender = sender.clone();
                 move || sender.input(FoldersAlbumInput::QueueLazyThumbnails)
             })),
+            applied_thumbnails: std::collections::HashSet::new(),
         };
 
         let pictures_box = &model.photo_grid.view;
@@ -339,7 +346,11 @@ impl SimpleComponent for FoldersAlbum {
                 let _ = offset;
             }
             FoldersAlbumInput::ThumbnailStateChanged(st) => {
-                thumbnail_grid::apply_thumbnail_state(&mut self.photo_grid, &st);
+                thumbnail_grid::apply_thumbnail_state(
+                    &mut self.photo_grid,
+                    &st,
+                    &mut self.applied_thumbnails,
+                );
             }
         }
     }

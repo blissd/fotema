@@ -228,6 +228,12 @@ pub struct MonthsAlbum {
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen.
     scroll_trigger: thumbnail_grid::ScrollTrigger,
+
+    /// Thumbnail-state ids already applied to grid items, so each ready or
+    /// failed thumbnail triggers a repaint once. Optimization to stop the UI
+    /// from freezing: without it, every state-change notification repainted
+    /// (re-decoded) every already-ready thumbnail on the main thread.
+    applied_thumbnails: std::collections::HashSet<fotema_core::visual::VisualId>,
 }
 
 #[relm4::component(pub)]
@@ -291,6 +297,7 @@ impl SimpleComponent for MonthsAlbum {
                 let sender = sender.clone();
                 move || sender.input(MonthsAlbumInput::QueueLazyThumbnails)
             })),
+            applied_thumbnails: std::collections::HashSet::new(),
         };
 
         let photo_grid_view = &model.photo_grid.view;
@@ -396,7 +403,11 @@ impl MonthsAlbum {
 
     /// Update grid items whose thumbnails have become ready or have failed to generate.
     fn apply_thumbnail_state(&mut self, st: &ThumbnailState) {
-        thumbnail_grid::apply_thumbnail_state(&mut self.photo_grid, st);
+        thumbnail_grid::apply_thumbnail_state(
+            &mut self.photo_grid,
+            st,
+            &mut self.applied_thumbnails,
+        );
     }
 
     /// Request lazy thumbnail generation for visuals in the visible viewport.

@@ -45,13 +45,20 @@ pub trait ThumbnailableGridItem {
     fn thumbnail_hash(&self) -> String;
 }
 
-/// Bump `thumbnail_version` on every grid item whose thumbnail is now ready
-/// or has definitively failed (fail marker written to the thumbnails cache).
+/// Bump `thumbnail_version` on every grid item whose thumbnail has become ready
+/// or has definitively failed (fail marker written to the thumbnails cache)
+/// since the last call. `applied` remembers ids already handled, so each
+/// thumbnail triggers a repaint once rather than on every later state change
+/// (which would re-decode every ready thumbnail on the main thread).
 /// The version binding notifies the item's repaint handler (connected in
 /// [`bind_thumbnail_reload`]), which re-reads the thumbnail from disk.
 ///
 /// Returns the number of grid items updated.
-pub fn apply_thumbnail_state<T, S>(grid: &mut TypedGridView<T, S>, st: &ThumbnailState) -> usize
+pub fn apply_thumbnail_state<T, S>(
+    grid: &mut TypedGridView<T, S>,
+    st: &ThumbnailState,
+    applied: &mut std::collections::HashSet<fotema_core::visual::VisualId>,
+) -> usize
 where
     T: RelmGridItem + ThumbnailableGridItem,
     S: relm4::typed_view::RelmSelectionExt,
@@ -62,6 +69,13 @@ where
 
     let mut updated = 0;
     for id in st.ready.iter().chain(st.failed.iter()) {
+        if !applied.insert(id.clone()) {
+            // Already repainted for this visual.
+            continue;
+        }
+        // find() searches the unfiltered store and returns a store index, so
+        // use get() with it (get_visible would index the filtered model with
+        // a store position). The item's binding is the same in either model.
         if let Some(index) = grid.find(|item| item.visual_id() == id) {
             if let Some(item) = grid.get(index) {
                 let binding = item.borrow().thumbnail_version().clone();
