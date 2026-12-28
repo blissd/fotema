@@ -447,6 +447,10 @@ impl Runner {
                 "Skipping {:?}: reserved elsewhere (queued, in flight, or failed)",
                 visual.visual_id
             );
+            // Nothing ran, but the scheduler still needs to hear back so it
+            // hands out the next request; otherwise the remaining pending
+            // work would never be submitted again.
+            let _ = self.completion_tx.try_send(());
             return;
         }
 

@@ -253,7 +253,13 @@ where
         return false;
     }
 
-    let len = grid.len() as usize;
+    // Use the filtered view's geometry: the unfiltered model holds items
+    // hidden by the album's filter (e.g. pictures while the Video view is
+    // active), and the scroll adjustment measures only visible items.
+    let Some(model) = grid.view.model() else {
+        return false;
+    };
+    let len = relm4::gtk::prelude::ListModelExt::n_items(&model) as usize;
     if len == 0 {
         return false;
     }
@@ -288,7 +294,7 @@ where
     let center = (viewport_start + viewport_height / 2.0) / step;
 
     for index in first_index..last_index {
-        let Some(item) = grid.get(index as u32) else {
+        let Some(item) = grid.get_visible(index as u32) else {
             continue;
         };
         let borrowed = item.borrow();
