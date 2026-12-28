@@ -22,13 +22,14 @@ use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use fotema_core::visual::VisualId;
 use relm4::binding::{Binding, I32Binding, U64Binding};
 use relm4::gtk;
-use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::glib;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::ObjectExt;
 use relm4::gtk::prelude::ScrollableExt;
+use relm4::gtk::prelude::WidgetExt;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -190,16 +191,40 @@ pub fn paint_thumbnail(
 }
 
 /// Paint a symbolic icon as the picture's contents.
+///
+/// The app's icons are looked up through the icon theme (after registering
+/// their gresource directory) rather than rasterised directly, so GTK treats
+/// them as symbolic and recolours them from the widget's CSS `color`. That
+/// keeps the icon visible in both light and dark themes.
 pub fn paint_icon(picture: &gtk::Picture, icon: &str) {
-    let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-        &format!("/app/fotema/Fotema/icons/scalable/actions/{icon}.svg"),
-        200,
-        200,
-        true,
-    )
-    .unwrap();
-    let img = relm4::gtk::gdk::Texture::for_pixbuf(&pb);
-    picture.set_paintable(Some(&img));
+    thread_local! {
+        // Resolved paintables are cached: icon theme lookups are expensive,
+        // and a scroll repaints hundreds of grid items at once. Uses are all
+        // on the main thread, so a thread-local cache suffices.
+        static CACHE: RefCell<HashMap<(String, i32), gtk::IconPaintable>> =
+            RefCell::new(HashMap::new());
+    }
+    let scale = picture.scale_factor();
+    let key = (icon.to_string(), scale);
+    let paintable = CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(paintable) = cache.get(&key) {
+            return paintable.clone();
+        }
+        let theme = gtk::IconTheme::for_display(&picture.display());
+        theme.add_resource_path("/app/fotema/Fotema/icons");
+        let paintable = theme.lookup_icon(
+            icon,
+            &[],
+            128,
+            scale,
+            gtk::TextDirection::None,
+            gtk::IconLookupFlags::empty(),
+        );
+        cache.insert(key, paintable.clone());
+        paintable
+    });
+    picture.set_paintable(Some(&paintable));
     picture.set_content_fit(gtk::ContentFit::Contain);
 }
 

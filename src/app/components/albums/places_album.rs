@@ -516,7 +516,7 @@ impl PlacesAlbum {
     /// thumbnail file exists.
     fn paint_pin_thumbnail(&self, picture: &gtk::Picture, visual: &Visual) {
         if self.thumbnailer.is_failed(visual.host_path()) {
-            Self::paint_pin_icon(picture, "item-missing-symbolic");
+            thumbnail_grid::paint_icon(picture, "item-missing-symbolic");
             return;
         }
         let thumbnail_path = self
@@ -526,28 +526,8 @@ impl PlacesAlbum {
             picture.set_filename(Some(thumbnail_path));
             picture.set_content_fit(gtk::ContentFit::Cover);
         } else {
-            Self::paint_pin_icon(picture, "image-missing-symbolic");
+            thumbnail_grid::paint_icon(picture, "image-missing-symbolic");
         }
-    }
-
-    /// Show a symbolic theme icon, recoloured to the picture's CSS foreground
-    /// colour so it is visible on both light and dark map pin backgrounds.
-    fn paint_pin_icon(picture: &gtk::Picture, icon_name: &str) {
-        // The app's own icons live in a gresource, not the icon theme path, so
-        // register their directory with the icon theme to let lookup_icon
-        // find them (and recolour them as symbolic icons).
-        let theme = gtk::IconTheme::for_display(&picture.display());
-        theme.add_resource_path("/app/fotema/Fotema/icons");
-        let paintable = theme.lookup_icon(
-            icon_name,
-            &[],
-            WIDE_EDGE_LENGTH,
-            picture.scale_factor(),
-            gtk::TextDirection::None,
-            gtk::IconLookupFlags::empty(),
-        );
-        picture.set_paintable(Some(&paintable));
-        picture.set_content_fit(gtk::ContentFit::Contain);
     }
 
     fn refresh(&mut self, sender: &ComponentSender<Self>) {
