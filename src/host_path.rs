@@ -21,10 +21,13 @@ pub async fn host_path(sandbox_path: &Path) -> Option<FlatpakPathBuf> {
     }
 
     // Parse Document ID from file chooser path.
+    // Newer xdg-desktop-portal releases generate random base64-ish IDs that
+    // aren't hex (e.g. PMDaOe_VLKR2CMYpcz0alw), so accept letters, digits,
+    // underscores and hyphens.
     let doc_id: Option<DocumentID> = sandbox_path
         .to_str()
         .and_then(|s| {
-            let re = Regex::new(r"^/run/(?:user/[0-9]+|flatpak)/doc/([0-9a-fA-F]+)/").unwrap();
+            let re = Regex::new(r"^/run/(?:user/[0-9]+|flatpak)/doc/([0-9A-Za-z_-]+)/").unwrap();
             re.captures(s)
         })
         .and_then(|re_match| re_match.get(1))
@@ -56,6 +59,20 @@ pub async fn host_path(sandbox_path: &Path) -> Option<FlatpakPathBuf> {
             .get(&doc_id)
             .map(|file_path| FlatpakPathBuf::build(file_path.as_ref().to_path_buf(), sandbox_path))
     } else {
-        None
+        // Unrecognized document path: don't return the untranslated path, which
+        // may be a dead sandbox remapping like /run/flatpak/doc/.... Translate
+        // it to the standard runtime dir form so the caller gets a path that
+        // is at least valid inside the app's own sandbox.
+        let translated = sandbox_path.to_str().and_then(|s| {
+            s.strip_prefix("/run/flatpak/doc/").map(|rest| {
+                PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default())
+                    .join("doc")
+                    .join(rest)
+            })
+        });
+        match translated {
+            Some(translated) => Some(FlatpakPathBuf::build(translated.clone(), translated)),
+            None => None,
+        }
     }
 }
