@@ -815,7 +815,12 @@ impl SimpleAsyncComponent for App {
         });
 
         let places_page = PlacesAlbum::builder()
-            .launch((state.clone(), active_view.clone(), thumbnailer.clone()))
+            .launch((
+                state.clone(),
+                active_view.clone(),
+                thumbnailer.clone(),
+                lazy_thumbnail_sender.clone(),
+            ))
             .forward(sender.input_sender(), |msg| match msg {
                 PlacesAlbumOutput::View(visual_id) => {
                     AppMsg::View(visual_id.clone(), AlbumFilter::One(visual_id))
@@ -826,6 +831,9 @@ impl SimpleAsyncComponent for App {
             });
 
         state.subscribe(places_page.sender(), |_| PlacesAlbumInput::Refresh);
+        thumbnail_state.subscribe(places_page.sender(), |st| {
+            PlacesAlbumInput::ThumbnailStateChanged(st.clone())
+        });
         adaptive_layout.subscribe(places_page.sender(), |layout| {
             PlacesAlbumInput::Adapt(*layout)
         });

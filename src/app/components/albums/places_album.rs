@@ -8,8 +8,6 @@ use itertools::Itertools;
 
 use relm4::binding::*;
 use relm4::gtk;
-use relm4::gtk::gdk;
-use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::prelude::FrameExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::*;
@@ -20,6 +18,9 @@ use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
+use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use fotema_core::{Visual, VisualId};
@@ -31,9 +32,14 @@ use shumate;
 use shumate::MAP_SOURCE_OSM_MAPNIK;
 use shumate::prelude::*;
 
-use std::collections::HashMap;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use relm4::gtk::glib;
 
 const NARROW_EDGE_LENGTH: i32 = 64; // ThumbnailSize::Small
 const WIDE_EDGE_LENGTH: i32 = 128; // ThumbnailSize::Normal
@@ -58,6 +64,12 @@ pub enum PlacesAlbumInput {
 
     // Map has been dragged
     Move,
+
+    // A thumbnail became ready or failed
+    ThumbnailStateChanged(ThumbnailState),
+
+    // Queue requests for thumbnails of pins currently on the map
+    QueueLazyThumbnails,
 }
 
 #[derive(Debug)]
@@ -103,11 +115,36 @@ pub struct PlacesAlbum {
 
     need_refresh: bool,
     thumbnailer: Rc<Thumbnailer>,
+
+    /// Sender for requesting lazy thumbnail generation.
+    lazy_thumbnail_sender: relm4::Sender<LazyThumbnailTaskInput>,
+
+    /// Monotonic counter for assigning priority to lazy thumbnail requests.
+    lazy_counter: AtomicU64,
+
+    /// Visuals of pins currently on the map, nearest cell first (queue order).
+    displayed: Vec<Arc<Visual>>,
+
+    /// Picture widgets of pins currently on the map, for live repaint when a
+    /// thumbnail becomes ready after the pin was created.
+    pins: HashMap<VisualId, gtk::Picture>,
+
+    /// Thumbnail-state ids already applied to pins, so each ready or failed
+    /// thumbnail triggers a repaint once.
+    applied_thumbnails: HashSet<VisualId>,
+
+    /// Debounce timer for queueing thumbnail requests while the map moves.
+    queue_source: Rc<Cell<Option<glib::SourceId>>>,
 }
 
 #[relm4::component(pub)]
 impl SimpleComponent for PlacesAlbum {
-    type Init = (SharedState, ActiveView, Rc<Thumbnailer>);
+    type Init = (
+        SharedState,
+        ActiveView,
+        Rc<Thumbnailer>,
+        relm4::Sender<LazyThumbnailTaskInput>,
+    );
     type Input = PlacesAlbumInput;
     type Output = PlacesAlbumOutput;
 
@@ -122,7 +159,7 @@ impl SimpleComponent for PlacesAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer): Self::Init,
+        (state, active_view, thumbnailer, lazy_thumbnail_sender): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -190,6 +227,12 @@ impl SimpleComponent for PlacesAlbum {
                 .to_cell(h3o::Resolution::Zero),
 
             thumbnailer,
+            lazy_thumbnail_sender,
+            lazy_counter: AtomicU64::new(0),
+            displayed: Vec::new(),
+            pins: HashMap::new(),
+            applied_thumbnails: HashSet::new(),
+            queue_source: Rc::new(Cell::new(None)),
         };
 
         let widgets = view_output!();
@@ -211,6 +254,8 @@ impl SimpleComponent for PlacesAlbum {
                 } else {
                     info!("Places view is inactive so clearing");
                     self.marker_layer.remove_all();
+                    self.pins.clear();
+                    self.displayed.clear();
                     self.need_refresh = true;
                 }
             }
@@ -229,6 +274,24 @@ impl SimpleComponent for PlacesAlbum {
             }
             PlacesAlbumInput::Move => {
                 self.update_on_move(&sender);
+            }
+            PlacesAlbumInput::ThumbnailStateChanged(st) => {
+                for id in st.ready.iter().chain(st.failed.iter()) {
+                    if !self.applied_thumbnails.insert(id.clone()) {
+                        continue;
+                    }
+                    let Some(picture) = self.pins.get(id) else {
+                        continue;
+                    };
+                    let Some(visual) = self.displayed.iter().find(|v| &v.visual_id == id).cloned()
+                    else {
+                        continue;
+                    };
+                    self.paint_pin_thumbnail(picture, &visual);
+                }
+            }
+            PlacesAlbumInput::QueueLazyThumbnails => {
+                self.queue_lazy_thumbnails();
             }
         }
     }
@@ -352,10 +415,19 @@ impl PlacesAlbum {
             shumate::MarkerLayer::new_full(&self.viewport, gtk::SelectionMode::Single);
         map.add_layer(&self.marker_layer);
 
-        nearby
+        // Pins currently on the map, nearest cell first (grid_disk ring order)
+        // for thumbnail request priority, and rebuilt in the marker layer.
+        self.pins.clear();
+        self.displayed.clear();
+        let items: Vec<CellItem> = nearby
             .into_iter()
             // Select nearby cell items and drop any Nones
-            .filter_map(|cell_index| self.cells.get(&cell_index))
+            .filter_map(|cell_index| self.cells.get(&cell_index).cloned())
+            .collect();
+        self.displayed = items.iter().map(|item| item.visual.clone()).collect();
+
+        items
+            .into_iter()
             // We must sort items before adding to layer so they are added in a consistent order.
             // This prevents overlapping thumbnails from changing their order and flickering
             // when the map is dragged.
@@ -383,6 +455,99 @@ impl PlacesAlbum {
             "{} thumbnails added to the map",
             self.marker_layer.markers().len()
         );
+
+        // Thumbnails for the new pins may need generating. Debounce so a
+        // drag doesn't send a request per move event.
+        self.schedule_queue(sender);
+    }
+
+    /// Queue thumbnail requests for displayed pins, nearest first, then
+    /// re-queue after a pause (the map may still be moving).
+    fn schedule_queue(&self, sender: &ComponentSender<Self>) {
+        // Remove only a still-pending source; an already-fired one is gone
+        // and removing it again would panic.
+        if let Some(source) = self.queue_source.replace(None) {
+            source.remove();
+        }
+        let queue_source = self.queue_source.clone();
+        let sender = sender.clone();
+        self.queue_source.set(Some(glib::timeout_add_local_once(
+            Duration::from_millis(250),
+            move || {
+                queue_source.set(None); // fired; the id is no longer live
+                sender.input(PlacesAlbumInput::QueueLazyThumbnails);
+            },
+        )));
+    }
+
+    fn queue_lazy_thumbnails(&self) {
+        let len = self.displayed.len();
+        if len == 0 {
+            return;
+        }
+        for (rank, visual) in self.displayed.iter().enumerate() {
+            if self.thumbnailer.is_failed(visual.host_path()) {
+                // Fail marker exists; generation gave up on this file.
+                continue;
+            }
+            // Pin display uses Normal size (or a larger file scaled down).
+            let has_thumbnail = self
+                .thumbnailer
+                .nearest_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal)
+                .is_some();
+            if has_thumbnail {
+                continue;
+            }
+            let priority = self.lazy_counter.fetch_add(1, Ordering::Relaxed);
+            let _ = self
+                .lazy_thumbnail_sender
+                .send(LazyThumbnailTaskInput::Generate(
+                    visual.visual_id.clone(),
+                    priority,
+                    0.0,
+                    rank,
+                    len,
+                ));
+        }
+    }
+
+    /// Repaint a pin's picture with the visual's thumbnail, a broken
+    /// placeholder if a fail marker exists, or a neutral placeholder if no
+    /// thumbnail file exists.
+    fn paint_pin_thumbnail(&self, picture: &gtk::Picture, visual: &Visual) {
+        if self.thumbnailer.is_failed(visual.host_path()) {
+            Self::paint_pin_icon(picture, "item-missing-symbolic");
+            return;
+        }
+        let thumbnail_path = self
+            .thumbnailer
+            .nearest_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal);
+        if let Some(thumbnail_path) = thumbnail_path {
+            picture.set_filename(Some(thumbnail_path));
+            picture.set_content_fit(gtk::ContentFit::Cover);
+        } else {
+            Self::paint_pin_icon(picture, "image-missing-symbolic");
+        }
+    }
+
+    /// Show a symbolic theme icon, recoloured to the picture's CSS foreground
+    /// colour so it is visible on both light and dark map pin backgrounds.
+    fn paint_pin_icon(picture: &gtk::Picture, icon_name: &str) {
+        // The app's own icons live in a gresource, not the icon theme path, so
+        // register their directory with the icon theme to let lookup_icon
+        // find them (and recolour them as symbolic icons).
+        let theme = gtk::IconTheme::for_display(&picture.display());
+        theme.add_resource_path("/app/fotema/Fotema/icons");
+        let paintable = theme.lookup_icon(
+            icon_name,
+            &[],
+            WIDE_EDGE_LENGTH as i32,
+            picture.scale_factor(),
+            gtk::TextDirection::None,
+            gtk::IconLookupFlags::empty(),
+        );
+        picture.set_paintable(Some(&paintable));
+        picture.set_content_fit(gtk::ContentFit::Contain);
     }
 
     fn refresh(&mut self, sender: &ComponentSender<Self>) {
@@ -406,33 +571,12 @@ impl PlacesAlbum {
 
     /// Make thumbnail to put onto map
     fn to_pin_thumbnail(
-        &self,
+        &mut self,
         visual: &Visual,
         count: Option<usize>,
         sender: &ComponentSender<PlacesAlbum>,
     ) -> gtk::AspectFrame {
-        let thumbnail_path = self
-            .thumbnailer
-            .nearest_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal);
-
-        let picture = if let Some(thumbnail_path) = thumbnail_path {
-            let picture = gtk::Picture::for_filename(thumbnail_path);
-            picture.set_content_fit(gtk::ContentFit::Cover);
-            picture
-        } else {
-            let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-                "/app/fotema/Fotema/icons/scalable/actions/image-missing-symbolic.svg",
-                WIDE_EDGE_LENGTH,
-                WIDE_EDGE_LENGTH,
-                true,
-            )
-            .unwrap();
-            let texture = gdk::Texture::for_pixbuf(&pb);
-            let picture = gtk::Picture::for_paintable(&texture);
-            picture.set_content_fit(gtk::ContentFit::Fill);
-            picture
-        };
-
+        let picture = gtk::Picture::new();
         let hclamp = adw::Clamp::builder()
             .maximum_size(WIDE_EDGE_LENGTH)
             .child(&picture)
@@ -447,6 +591,10 @@ impl PlacesAlbum {
 
         hclamp.add_write_only_binding(&self.edge_length, "maximum-size");
         vclamp.add_write_only_binding(&self.edge_length, "maximum-size");
+
+        // The picture is kept for live repaint when a thumbnail becomes ready.
+        self.pins.insert(visual.visual_id.clone(), picture.clone());
+        self.paint_pin_thumbnail(&picture, visual);
 
         let frame = gtk::Frame::new(None);
 

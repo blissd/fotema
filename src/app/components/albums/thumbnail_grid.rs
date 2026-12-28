@@ -121,7 +121,7 @@ pub fn paint_thumbnail(
 }
 
 /// Paint a symbolic icon as the picture's contents.
-fn paint_icon(picture: &gtk::Picture, icon: &str) {
+pub fn paint_icon(picture: &gtk::Picture, icon: &str) {
     let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
         &format!("/app/fotema/Fotema/icons/scalable/actions/{icon}.svg"),
         200,
