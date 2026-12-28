@@ -118,12 +118,14 @@ impl Ranking {
     /// seen), so the term stays a tiebreaker rather than dominating.
     fn evaluate(&self, center: f64, priority_ceiling: u64) -> f64 {
         let span = self.len.max(1) as f64;
-        let recency = if priority_ceiling == 0 {
-            1.0
+        // Newer requests get a small discount; normalized against the ceiling
+        // so the term stays a tiebreaker rather than dominating.
+        let recency_discount = if priority_ceiling == 0 {
+            0.0
         } else {
             self.priority as f64 / priority_ceiling as f64
         };
-        (self.index as f64 - center).abs() / span + RECENCY_EPSILON * recency
+        (self.index as f64 - center).abs() / span - RECENCY_EPSILON * recency_discount
     }
 }
 
@@ -475,6 +477,12 @@ impl Drop for InFlightGuard<'_> {
     }
 }
 
+/// True when a staged request was queued in an older epoch than the current
+/// one, i.e. from a view the user has left. Equal and newer epochs proceed.
+fn is_stale(request: &Request, current_epoch: u64) -> bool {
+    request.epoch < current_epoch
+}
+
 /// Executes thumbnail generation on background threads.
 struct Runner {
     thumbnail_state: Arc<relm4::SharedState<ThumbnailState>>,
@@ -511,7 +519,7 @@ impl Runner {
     }
 
     fn execute(&self, request: Request, queue_tx: &crossbeam_channel::Sender<Request>) {
-        if request.epoch < self.epoch.load(AtomicOrdering::Relaxed) {
+        if is_stale(&request, self.epoch.load(AtomicOrdering::Relaxed)) {
             trace!(
                 "Skipping {:?}: superseded by a newer view (epoch {} < {})",
                 request.visual.visual_id,
@@ -676,5 +684,108 @@ impl Runner {
                 Err(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn ranking(index: usize, priority: u64) -> Ranking {
+        Ranking {
+            priority,
+            center: 10.0,
+            index,
+            len: 100,
+        }
+    }
+
+    #[test]
+    fn distance_dominates_recency() {
+        // Near but old beats far but new: the recency term is a small epsilon.
+        let near_old = ranking(11, 0);
+        let far_new = ranking(60, 999_999);
+        assert!(near_old.evaluate(10.0, 999_999) < far_new.evaluate(10.0, 999_999));
+    }
+
+    #[test]
+    fn recency_tiebreaks_equal_distance() {
+        let older = ranking(15, 1);
+        let newer = ranking(5, 2); // same |index - center| = 5
+        assert!(newer.evaluate(10.0, 2) < older.evaluate(10.0, 2));
+    }
+
+    #[test]
+    fn score_normalizes_by_len() {
+        // Doubling len doubles the tolerable distance for the same score.
+        let short = Ranking {
+            priority: 1,
+            center: 10.0,
+            index: 20,
+            len: 100,
+        };
+        let long = Ranking {
+            priority: 1,
+            center: 10.0,
+            index: 30,
+            len: 200,
+        };
+        assert!((short.evaluate(10.0, 1) - long.evaluate(10.0, 1)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn zero_len_and_zero_ceiling_do_not_panic() {
+        let r = Ranking {
+            priority: 0,
+            center: 0.0,
+            index: 3,
+            len: 0,
+        };
+        let score = r.evaluate(0.0, 0);
+        assert!(score.is_finite());
+    }
+
+    #[test]
+    fn score_grows_with_distance_from_center() {
+        // Score is V-shaped around the center: it falls toward the center and
+        // rises away from it, symmetrically.
+        let at = |index: usize| ranking(index, 1).evaluate(10.0, 10);
+        assert!(at(10) < at(5) && at(10) < at(15));
+        assert!((at(5) - at(15)).abs() < 1e-12);
+        assert!(at(20) < at(30));
+    }
+
+    #[test]
+    fn stale_epochs_are_detected() {
+        let request = Request {
+            visual: visual_stub(),
+            epoch: 3,
+            ranking: ranking(0, 0),
+        };
+        assert!(is_stale(&request, 4));
+        assert!(!is_stale(&request, 3));
+        assert!(!is_stale(&request, 2));
+    }
+
+    fn visual_stub() -> Arc<Visual> {
+        Arc::new(Visual {
+            visual_id: VisualId::new("test-visual".to_string()),
+            parent_path: PathBuf::new(),
+            video_id: None,
+            video_path: None,
+            video_transcoded_path: None,
+            video_duration: None,
+            video_orientation: None,
+            picture_id: None,
+            picture_path: None,
+            picture_orientation: None,
+            motion_photo_video_path: None,
+            ordering_ts: chrono::Utc::now(),
+            is_selfie: None,
+            is_live_photo: false,
+            is_transcode_required: None,
+            location: None,
+        })
     }
 }

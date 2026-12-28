@@ -470,30 +470,13 @@ impl ThumbnailQueue {
         // tiles per row and GTK's spacing). No clamping: the average is what
         // keeps the window aligned with what's actually on screen.
         let upper = vadj.upper();
-        let step = (upper / len as f64).max(1.0);
-        let first_index = (viewport_start / step).floor() as usize;
-        // Scan ahead below the viewport so scrolling doesn't outrun
-        // generation. Albums with taller or more variable tiles pass a larger
-        // value.
-        let last_index = (((viewport_start + viewport_height * (1.0 + self.lookahead_screens))
-            / step)
-            .ceil() as usize)
-            .clamp(first_index + 1, len);
-        // The proportional estimate overshoots at the bottom of the grid (the
-        // adjustment's upper bound includes trailing space past the last
-        // tile), which collapses the window onto the final items. Anchor it so
-        // at least one screen of items is always covered.
-        let screen_items = (viewport_height / step).ceil() as usize;
-        let first_index = first_index.min(len.saturating_sub(screen_items));
-        let last_index = last_index.clamp(first_index + 1, len);
-        trace!(
-            "queue_visible: start={} height={} upper={} step={} indexes=({}, {}) len={}",
-            viewport_start, viewport_height, upper, step, first_index, last_index, len
+        let (first_index, last_index, center) = visible_window(
+            viewport_start,
+            viewport_height,
+            upper,
+            len,
+            self.lookahead_screens,
         );
-
-        // Viewport center as a fractional item index, for distance-based
-        // prioritization in the background task.
-        let center = (viewport_start + viewport_height / 2.0) / step;
 
         // Index window is derived from the scroll adjustment, which measures
         // only visible (filtered) items, so look items up in the filtered
@@ -548,5 +531,135 @@ impl ThumbnailQueue {
         S: relm4::typed_view::RelmSelectionExt,
     {
         apply_thumbnail_state(grid, st, &mut self.applied);
+    }
+}
+
+/// Estimate the index window covering the viewport (plus lookahead below) and
+/// the viewport center as a fractional item index, from the scrolled window's
+/// adjustment extents. The proportional estimate overshoots at the bottom of
+/// the grid (the adjustment's upper bound includes trailing space past the
+/// last tile), so the window is anchored to always cover at least one screen.
+fn visible_window(
+    start: f64,
+    height: f64,
+    upper: f64,
+    len: usize,
+    lookahead_screens: f64,
+) -> (usize, usize, f64) {
+    // Average scroll extent consumed by one item (accounts for multiple tiles
+    // per row and GTK's spacing). No clamping: the average is what keeps the
+    // window aligned with what's actually on screen.
+    let step = (upper / len as f64).max(1.0);
+    let first_index = (start / step).floor() as usize;
+    // Scan ahead below the viewport so scrolling doesn't outrun generation.
+    let last_index = (((start + height * (1.0 + lookahead_screens)) / step).ceil() as usize)
+        .clamp(first_index + 1, len);
+    // Anchor so at least one screen of items is always covered.
+    let screen_items = (height / step).ceil() as usize;
+    let first_index = first_index.min(len.saturating_sub(screen_items));
+    let last_index = last_index.clamp(first_index + 1, len);
+    trace!(
+        "visible_window: start={} height={} upper={} step={} indexes=({}, {}) len={}",
+        start, height, upper, step, first_index, last_index, len
+    );
+    // Viewport center as a fractional item index, for distance-based
+    // prioritization in the background task.
+    let center = (start + height / 2.0) / step;
+    (first_index, last_index, center)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 100 items, 1 scroll unit each: a 10-unit viewport covers 10 items.
+    const LEN: usize = 100;
+
+    fn window(start: f64, height: f64, lookahead: f64) -> (usize, usize, f64) {
+        visible_window(start, height, LEN as f64, LEN, lookahead)
+    }
+
+    #[test]
+    fn covers_full_screen_at_top() {
+        let (first, last, _) = window(0.0, 10.0, 0.0);
+        assert_eq!((first, last), (0, 10));
+    }
+
+    #[test]
+    fn lookahead_widens_window() {
+        let (first, last_plain, _) = window(0.0, 10.0, 0.0);
+        let (_, last_lookahead, _) = window(0.0, 10.0, 1.5);
+        assert_eq!(first, first);
+        assert!(last_lookahead > last_plain);
+        assert_eq!(last_lookahead, 25); // 10 + 1.5 screens
+    }
+
+    #[test]
+    fn bottom_does_not_collapse_onto_last_items() {
+        // Near the bottom, the proportional estimate overshoots because the
+        // adjustment's upper bound includes trailing space; the anchor must
+        // keep a full screen covered.
+        let (first, last, _) = window(95.0, 5.0, 0.0);
+        assert_eq!(first, LEN - 5);
+        assert_eq!(last, LEN);
+    }
+
+    #[test]
+    fn window_respects_len() {
+        let (first, last, _) = visible_window(0.0, 10.0, 3.0, 3, 1.5);
+        assert_eq!(first, 0);
+        assert_eq!(last, 3);
+    }
+
+    #[test]
+    fn center_is_fractional_midpoint() {
+        let (_, _, center) = window(0.0, 10.0, 0.0);
+        assert!((center - 5.0).abs() < 1e-12);
+        let (_, _, center) = window(10.0, 10.0, 0.0);
+        assert!((center - 15.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn priority_counters_increase() {
+        let ctx = ThumbnailContext::new(
+            Rc::new(Thumbnailer::build(Path::new("/tmp/fotema-test-thumbs"))),
+            relm4::channel().0,
+        );
+        assert_eq!(ctx.priority(), 0);
+        assert_eq!(ctx.priority(), 1);
+        assert_eq!(ctx.priority(), 2);
+    }
+
+    #[test]
+    fn epoch_starts_at_one() {
+        let ctx = ThumbnailContext::new(
+            Rc::new(Thumbnailer::build(Path::new("/tmp/fotema-test-thumbs"))),
+            relm4::channel().0,
+        );
+        assert_eq!(ctx.bump_epoch(), 1);
+        assert_eq!(ctx.bump_epoch(), 2);
+    }
+
+    #[test]
+    fn send_generate_stamps_current_epoch() {
+        let (tx, rx) = relm4::channel();
+        let ctx = ThumbnailContext::new(
+            Rc::new(Thumbnailer::build(Path::new("/tmp/fotema-test-thumbs"))),
+            tx,
+        );
+        ctx.bump_epoch(); // epoch 1
+        ctx.send_generate(
+            VisualId::new("v1".to_string()),
+            Ranking {
+                priority: 0,
+                center: 0.0,
+                index: 0,
+                len: 1,
+            },
+        );
+        match rx.recv_sync().unwrap() {
+            LazyThumbnailTaskInput::Generate(_, epoch, _) => assert_eq!(epoch, 1),
+            other => panic!("unexpected message: {other:?}"),
+        }
     }
 }
