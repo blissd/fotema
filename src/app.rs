@@ -638,6 +638,10 @@ impl SimpleAsyncComponent for App {
 
         let lazy_thumbnail_sender = lazy_thumbnail_task.sender().clone();
 
+        // Shared generation counter over lazy thumbnail queue runs; see
+        // `LazyThumbnailTaskInput::Generate`.
+        let lazy_thumbnail_epoch = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+
         settings_state.subscribe(sender.input_sender(), |settings| {
             AppMsg::SettingsChanged(settings.clone())
         });
@@ -678,6 +682,7 @@ impl SimpleAsyncComponent for App {
                 adaptive_layout.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
                 thumbnail_state.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
@@ -711,6 +716,7 @@ impl SimpleAsyncComponent for App {
                 AlbumFilter::Selfies,
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -736,6 +742,7 @@ impl SimpleAsyncComponent for App {
                 AlbumFilter::Motion,
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -759,6 +766,7 @@ impl SimpleAsyncComponent for App {
                 AlbumFilter::Videos,
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -796,6 +804,7 @@ impl SimpleAsyncComponent for App {
                 active_view.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 PersonAlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
@@ -820,6 +829,7 @@ impl SimpleAsyncComponent for App {
                 active_view.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 PlacesAlbumOutput::View(visual_id) => {
@@ -844,6 +854,7 @@ impl SimpleAsyncComponent for App {
                 active_view.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 FoldersAlbumOutput::FolderSelected(path) => AppMsg::ViewFolder(path),
@@ -865,6 +876,7 @@ impl SimpleAsyncComponent for App {
                 AlbumFilter::None,
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),

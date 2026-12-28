@@ -277,6 +277,7 @@ impl SimpleComponent for Album {
         AlbumFilter,
         Rc<Thumbnailer>,
         relm4::Sender<LazyThumbnailTaskInput>,
+        std::sync::Arc<std::sync::atomic::AtomicU64>,
     );
     type Input = AlbumInput;
     type Output = AlbumOutput;
@@ -312,7 +313,7 @@ impl SimpleComponent for Album {
     }
 
     fn init(
-        (state, active_view, view_name, filter, thumbnailer, lazy_sender): Self::Init,
+        (state, active_view, view_name, filter, thumbnailer, lazy_sender, epoch): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -330,6 +331,7 @@ impl SimpleComponent for Album {
             thumbnailer,
             thumbnails: thumbnail_grid::ThumbnailQueue::new(
                 lazy_sender,
+                epoch,
                 1.5,
                 std::rc::Rc::new({
                     let sender = sender.clone();

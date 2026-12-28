@@ -22,6 +22,7 @@ use std::collections::HashMap;
 use std::panic;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering as AtomicOrdering;
 use std::thread;
@@ -75,42 +76,41 @@ pub enum LazyThumbnailTaskInput {
     Configure(FlatpakPathBuf),
 
     // Request a thumbnail for a visual.
-    // `priority` is a monotonically increasing sequence number where larger
-    // means more recently requested.
-    // `center` is the grid item index at the center of the viewport at the
-    // time the request was made; `len` is the length of the grid it came
-    // from, for normalizing distance-based priorities.
-    Generate(VisualId, u64, f64, usize, usize),
+    // `epoch` is a shared, monotonically increasing generation counter over queue
+    // runs: a request is valid only while its epoch is the latest the worker has
+    // seen, so switching views discards the superseded backlog wholesale.
+    // `ranking` describes where the item sat in the viewport when queued, for
+    // distance-based ordering within an epoch.
+    Generate(VisualId, u64, Ranking),
 
     // A runner finished a generation attempt (success or failure).
     // Triggers a re-drain so fresh viewport positions are honored promptly.
     Completed,
 }
 
-/// One queued thumbnail request.
+/// Ranking inputs for a thumbnail request: where it sat in the viewport when
+/// queued, plus the recency stamp used as a tiebreaker.
 #[derive(Debug, Clone)]
-struct Request {
-    visual: Arc<Visual>,
-
+pub struct Ranking {
     /// Monotonic sequence number: larger means more recently requested.
-    priority: u64,
+    pub priority: u64,
 
     /// Viewport center item index when the request was made.
-    center: f64,
-
-    /// Length of the grid the request came from, for normalizing distance.
-    len: usize,
+    pub center: f64,
 
     /// Index of the requested item in its grid.
-    index: usize,
+    pub index: usize,
+
+    /// Length of the grid the request came from, for normalizing distance.
+    pub len: usize,
 }
 
-impl Request {
+impl Ranking {
     /// Lower is better: closeness to the (latest known) viewport center,
     /// with a small recency preference for newer requests. Recency is
     /// normalized against `priority_ceiling` (the newest sequence number
     /// seen), so the term stays a tiebreaker rather than dominating.
-    fn score(&self, center: f64, priority_ceiling: u64) -> f64 {
+    fn evaluate(&self, center: f64, priority_ceiling: u64) -> f64 {
         let span = self.len.max(1) as f64;
         let recency = if priority_ceiling == 0 {
             1.0
@@ -119,6 +119,19 @@ impl Request {
         };
         (self.index as f64 - center).abs() / span + RECENCY_EPSILON * recency
     }
+}
+
+/// One queued thumbnail request.
+#[derive(Debug, Clone)]
+struct Request {
+    visual: Arc<Visual>,
+
+    /// Epoch the request was queued in; see `Generate`. The runner drops
+    /// requests whose epoch is no longer current, so work already sitting
+    /// in the work channel from a superseded view is skipped.
+    epoch: u64,
+
+    ranking: Ranking,
 }
 
 pub struct LazyThumbnailTask {
@@ -137,6 +150,13 @@ pub struct LazyThumbnailTask {
     /// Pending thumbnail generation requests, in arrival order.
     /// Deduplicated by visual id, with the highest (latest) priority retained.
     pending: HashMap<VisualId, Request>,
+
+    /// Highest epoch seen so far; see `Generate`.
+    latest_epoch: u64,
+
+    /// Mirror of `latest_epoch` shared with the runner threads, so they can
+    /// skip work already staged from a superseded view.
+    current_epoch: Arc<AtomicU64>,
 
     /// Submit requests to this queue to be processed by runner threads.
     work_tx: Option<crossbeam_channel::Sender<Request>>,
@@ -167,6 +187,8 @@ impl Worker for LazyThumbnailTask {
             photo_thumbnailer,
             video_thumbnailer,
             pending: HashMap::new(),
+            latest_epoch: 0,
+            current_epoch: Arc::new(AtomicU64::new(0)),
             work_tx: None,
             sender,
         }
@@ -240,6 +262,7 @@ impl Worker for LazyThumbnailTask {
                     video_thumbnailer: self.video_thumbnailer.clone(),
                     video_repo,
                     completion_tx: completion_tx.clone(),
+                    epoch: self.current_epoch.clone(),
                 });
 
                 // Translate completion notifications into component inputs so
@@ -278,21 +301,35 @@ impl Worker for LazyThumbnailTask {
                 // requested items (which may have reordered pending) win.
                 self.drain();
             }
-            LazyThumbnailTaskInput::Generate(visual_id, priority, center, index, len) => {
+            LazyThumbnailTaskInput::Generate(visual_id, epoch, ranking) => {
+                if epoch < self.latest_epoch {
+                    // Stale arrival from a superseded queue run (e.g. the user
+                    // has switched views since it was sent).
+                    return;
+                }
+                if epoch > self.latest_epoch {
+                    // A newer queue run supersedes everything pending: drop
+                    // the old backlog wholesale rather than ranking requests
+                    // from different views against each other. Runners see the
+                    // same bump and skip staged requests from the old epoch.
+                    self.latest_epoch = epoch;
+                    self.current_epoch.store(epoch, AtomicOrdering::Relaxed);
+                    self.pending.clear();
+                }
+
                 let visual = {
                     let data = self.shared_state.read();
                     data.iter().find(|v| v.visual_id == visual_id).cloned()
                 };
 
                 if let Some(visual) = visual {
+                    let priority = ranking.priority;
                     self.pending.insert(
                         visual_id.clone(),
                         Request {
                             visual,
-                            priority,
-                            center,
-                            index,
-                            len,
+                            epoch,
+                            ranking,
                         },
                     );
                     trace!(
@@ -321,8 +358,8 @@ impl LazyThumbnailTask {
     fn latest_center(&self) -> f64 {
         self.pending
             .values()
-            .max_by_key(|r| r.priority)
-            .map(|r| r.center)
+            .max_by_key(|r| r.ranking.priority)
+            .map(|r| r.ranking.center)
             .unwrap_or(0.0)
     }
 
@@ -333,12 +370,17 @@ impl LazyThumbnailTask {
             return;
         }
         let center = self.latest_center();
-        let ceiling = self.pending.values().map(|r| r.priority).max().unwrap_or(0);
+        let ceiling = self
+            .pending
+            .values()
+            .map(|r| r.ranking.priority)
+            .max()
+            .unwrap_or(0);
 
         let mut scored: Vec<(f64, VisualId)> = self
             .pending
             .iter()
-            .map(|(id, r)| (r.score(center, ceiling), id.clone()))
+            .map(|(id, r)| (r.ranking.evaluate(center, ceiling), id.clone()))
             .collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0)); // worst first
 
@@ -368,13 +410,19 @@ impl LazyThumbnailTask {
         // Latest viewport center among pending requests: the requests
         // themselves are the freshest knowledge of where the user is looking.
         let center = self.latest_center();
-        let ceiling = self.pending.values().map(|r| r.priority).max().unwrap_or(0);
+        let ceiling = self
+            .pending
+            .values()
+            .map(|r| r.ranking.priority)
+            .max()
+            .unwrap_or(0);
 
         let mut requests: Vec<Request> = self.pending.values().cloned().collect();
         requests.sort_by(|a, b| {
-            a.score(center, ceiling)
-                .total_cmp(&b.score(center, ceiling))
-                .then(b.priority.cmp(&a.priority)) // newer first on ties
+            a.ranking
+                .evaluate(center, ceiling)
+                .total_cmp(&b.ranking.evaluate(center, ceiling))
+                .then(b.ranking.priority.cmp(&a.ranking.priority)) // newer first on ties
         });
 
         // Hand a small batch to the bounded channel per pass. Drain runs
@@ -436,6 +484,10 @@ struct Runner {
     /// Signalled after each generation attempt so the scheduler refills the
     /// work queue (and can honor newer priorities).
     completion_tx: crossbeam_channel::Sender<()>,
+
+    /// Current epoch, shared with the scheduler; see `Generate`. Requests from
+    /// older epochs are skipped, so a view switch abandons staged work.
+    epoch: Arc<AtomicU64>,
 }
 
 impl Runner {
@@ -453,6 +505,17 @@ impl Runner {
     }
 
     fn execute(&self, request: Request, queue_tx: &crossbeam_channel::Sender<Request>) {
+        if request.epoch < self.epoch.load(AtomicOrdering::Relaxed) {
+            trace!(
+                "Skipping {:?}: superseded by a newer view (epoch {} < {})",
+                request.visual.visual_id,
+                request.epoch,
+                self.epoch.load(AtomicOrdering::Relaxed)
+            );
+            // Still signal completion so the scheduler hands out newer work.
+            let _ = self.completion_tx.try_send(());
+            return;
+        }
         let visual = request.visual;
 
         if !state::reserve(&visual.visual_id) {

@@ -113,6 +113,7 @@ impl SimpleComponent for PersonAlbum {
         ActiveView,
         Rc<Thumbnailer>,
         relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
+        std::sync::Arc<std::sync::atomic::AtomicU64>,
     );
     type Input = PersonAlbumInput;
     type Output = PersonAlbumOutput;
@@ -157,7 +158,7 @@ impl SimpleComponent for PersonAlbum {
     }
 
     fn init(
-        (state, repo, active_view, thumbnailer, lazy_thumbnail_sender): Self::Init,
+        (state, repo, active_view, thumbnailer, lazy_thumbnail_sender, epoch): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -174,6 +175,7 @@ impl SimpleComponent for PersonAlbum {
                 AlbumFilter::None,
                 thumbnailer,
                 lazy_thumbnail_sender,
+                epoch,
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => PersonAlbumInput::Selected(id),

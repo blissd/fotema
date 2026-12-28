@@ -16,7 +16,7 @@
 //! the set of thumbnail state ids already applied), and [`ThumbnailBound`]
 //! bundles the per-item version binding and repaint handler.
 
-use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::lazy_thumbnail_task::{LazyThumbnailTaskInput, Ranking};
 use crate::app::background::thumbnail_state::ThumbnailState;
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use fotema_core::visual::VisualId;
@@ -338,6 +338,11 @@ pub struct ThumbnailQueue {
     /// Larger = more recently requested.
     counter: Arc<AtomicU64>,
 
+    /// Shared, monotonically increasing generation counter over queue runs.
+    /// Bumped once per run; the worker discards pending requests from older
+    /// epochs, so switching views starts the new view's thumbnails at once.
+    epoch: Arc<AtomicU64>,
+
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen.
     scroll_trigger: ScrollTrigger,
@@ -358,12 +363,14 @@ impl ThumbnailQueue {
     /// sends the album's `QueueLazyThumbnails` input.
     pub fn new(
         sender: relm4::Sender<LazyThumbnailTaskInput>,
+        epoch: Arc<AtomicU64>,
         lookahead_screens: f64,
         on_settle: Rc<dyn Fn()>,
     ) -> Self {
         ThumbnailQueue {
             sender,
             counter: Arc::new(AtomicU64::new(0)),
+            epoch,
             scroll_trigger: ScrollTrigger::new(on_settle),
             applied: HashSet::new(),
             lookahead_screens,
@@ -376,11 +383,15 @@ impl ThumbnailQueue {
         T: RelmGridItem + ThumbnailableGridItem,
         S: relm4::typed_view::RelmSelectionExt,
     {
+        // One epoch per queue run: a newer run (view switch, scroll settle)
+        // supersedes the previous run's pending and staged requests.
+        self.epoch.fetch_add(1, AtomicOrdering::Relaxed);
         queue_visible_thumbnails(
             grid,
             thumbnailer,
             &self.sender,
             &self.counter,
+            &self.epoch,
             self.lookahead_screens,
             &mut self.scroll_trigger,
         );
@@ -414,6 +425,7 @@ pub fn queue_visible_thumbnails<T, S>(
     thumbnailer: &Thumbnailer,
     sender: &relm4::Sender<LazyThumbnailTaskInput>,
     counter: &AtomicU64,
+    epoch: &AtomicU64,
     lookahead_screens: f64,
     trigger: &mut ScrollTrigger,
 ) -> bool
@@ -500,7 +512,14 @@ where
         drop(borrowed);
         let priority = counter.fetch_add(1, AtomicOrdering::Relaxed);
         let _ = sender.send(LazyThumbnailTaskInput::Generate(
-            visual_id, priority, center, index, len,
+            visual_id,
+            epoch.load(AtomicOrdering::Relaxed),
+            Ranking {
+                priority,
+                center,
+                index,
+                len,
+            },
         ));
     }
     true

@@ -81,6 +81,7 @@ impl SimpleComponent for Library {
         Arc<adaptive::LayoutState>,
         Rc<Thumbnailer>,
         relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
+        std::sync::Arc<std::sync::atomic::AtomicU64>,
         crate::app::ThumbnailSharedState,
     );
     type Input = LibraryInput;
@@ -96,7 +97,15 @@ impl SimpleComponent for Library {
     }
 
     fn init(
-        (state, active_view, layout_state, thumbnailer, lazy_thumbnail_sender, thumbnail_state): Self::Init,
+        (
+            state,
+            active_view,
+            layout_state,
+            thumbnailer,
+            lazy_thumbnail_sender,
+            lazy_thumbnail_epoch,
+            thumbnail_state,
+        ): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -108,6 +117,7 @@ impl SimpleComponent for Library {
                 AlbumFilter::All,
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => LibraryInput::View(id),
@@ -126,6 +136,7 @@ impl SimpleComponent for Library {
                 active_view.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 MonthsAlbumOutput::MonthSelected(ym) => LibraryInput::GoToMonth(ym),
@@ -145,6 +156,7 @@ impl SimpleComponent for Library {
                 active_view.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                lazy_thumbnail_epoch.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 YearsAlbumOutput::YearSelected(year) => LibraryInput::GoToYear(year),

@@ -18,7 +18,7 @@ use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
-use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::lazy_thumbnail_task::{LazyThumbnailTaskInput, Ranking};
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
@@ -122,6 +122,9 @@ pub struct PlacesAlbum {
     /// Monotonic counter for assigning priority to lazy thumbnail requests.
     lazy_counter: AtomicU64,
 
+    /// Shared generation counter over queue runs; see `LazyThumbnailTaskInput::Generate`.
+    epoch: Arc<AtomicU64>,
+
     /// Visuals of pins currently on the map, nearest cell first (queue order).
     displayed: Vec<Arc<Visual>>,
 
@@ -144,6 +147,7 @@ impl SimpleComponent for PlacesAlbum {
         ActiveView,
         Rc<Thumbnailer>,
         relm4::Sender<LazyThumbnailTaskInput>,
+        std::sync::Arc<std::sync::atomic::AtomicU64>,
     );
     type Input = PlacesAlbumInput;
     type Output = PlacesAlbumOutput;
@@ -159,7 +163,7 @@ impl SimpleComponent for PlacesAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer, lazy_thumbnail_sender): Self::Init,
+        (state, active_view, thumbnailer, lazy_thumbnail_sender, epoch): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -229,6 +233,7 @@ impl SimpleComponent for PlacesAlbum {
             thumbnailer,
             lazy_thumbnail_sender,
             lazy_counter: AtomicU64::new(0),
+            epoch,
             displayed: Vec::new(),
             pins: HashMap::new(),
             applied_thumbnails: HashSet::new(),
@@ -485,6 +490,9 @@ impl PlacesAlbum {
         if len == 0 {
             return;
         }
+        // One epoch per queue run: the map re-queues on movement/debounce, and
+        // each run supersedes the previous one's pending requests.
+        let epoch = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
         for (rank, visual) in self.displayed.iter().enumerate() {
             if self.thumbnailer.is_failed(visual.host_path()) {
                 // Fail marker exists; generation gave up on this file.
@@ -503,10 +511,13 @@ impl PlacesAlbum {
                 .lazy_thumbnail_sender
                 .send(LazyThumbnailTaskInput::Generate(
                     visual.visual_id.clone(),
-                    priority,
-                    0.0,
-                    rank,
-                    len,
+                    epoch,
+                    Ranking {
+                        priority,
+                        center: 0.0,
+                        index: rank,
+                        len,
+                    },
                 ));
         }
     }

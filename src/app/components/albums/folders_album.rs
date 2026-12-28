@@ -194,6 +194,7 @@ impl SimpleComponent for FoldersAlbum {
         ActiveView,
         Rc<Thumbnailer>,
         relm4::Sender<LazyThumbnailTaskInput>,
+        std::sync::Arc<std::sync::atomic::AtomicU64>,
     );
     type Input = FoldersAlbumInput;
     type Output = FoldersAlbumOutput;
@@ -229,7 +230,7 @@ impl SimpleComponent for FoldersAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer, lazy_sender): Self::Init,
+        (state, active_view, thumbnailer, lazy_sender, epoch): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -243,6 +244,7 @@ impl SimpleComponent for FoldersAlbum {
             thumbnailer,
             thumbnails: thumbnail_grid::ThumbnailQueue::new(
                 lazy_sender,
+                epoch,
                 2.5,
                 std::rc::Rc::new({
                     let sender = sender.clone();
