@@ -11,15 +11,23 @@
 //! of the visual currently assigned to the item, and remembers the previous
 //! binding so its handler can be disconnected when the item is recycled.
 
+use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use relm4::binding::{Binding, U64Binding};
 use relm4::gtk;
 use relm4::gtk::gdk_pixbuf;
+use relm4::gtk::glib;
+use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::ObjectExt;
+use relm4::gtk::prelude::ScrollableExt;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use tracing::trace;
+
+const SETTLE_MILLIS: u64 = 250;
 
 /// A grid item whose thumbnail can be lazily generated.
 pub trait ThumbnailableGridItem {
@@ -29,6 +37,12 @@ pub trait ThumbnailableGridItem {
     /// Version counter for the item's thumbnail. Incremented when a newly
     /// generated thumbnail should be painted.
     fn thumbnail_version(&self) -> &U64Binding;
+
+    /// Path of the source file, for fail-marker checks.
+    fn host_path(&self) -> &Path;
+
+    /// Hash used to locate (or store) the item's thumbnail.
+    fn thumbnail_hash(&self) -> String;
 }
 
 /// Bump `thumbnail_version` on every grid item whose thumbnail is now ready
@@ -137,4 +151,163 @@ pub fn bind_thumbnail_reload(
         );
     });
     *previous = Some((version.clone(), handler));
+}
+
+/// Scroll-trigger policy shared by the album components: queue generation
+/// when scrolling settles, or when the viewport has moved at least half a
+/// screen since the last queue run.
+pub struct ScrollTrigger {
+    /// Invoked when the settle timer fires (scrolling stopped).
+    on_settle: std::rc::Rc<dyn Fn()>,
+
+    /// Source id of the pending settle timer, if any. Shared with the timer
+    /// callback, which clears it after firing: glib removes a source
+    /// automatically once it has run, and removing an already-fired source
+    /// panics.
+    settle_source: std::rc::Rc<std::cell::Cell<Option<glib::SourceId>>>,
+
+    /// Viewport center at the last queue run, in scroll units.
+    last_center: f64,
+
+    /// Viewport height at the last queue run, in scroll units.
+    last_page: f64,
+}
+
+impl ScrollTrigger {
+    /// `on_settle` is called ~250ms after the last scroll tick; typically it
+    /// sends the album's `QueueLazyThumbnails` input.
+    pub fn new(on_settle: std::rc::Rc<dyn Fn()>) -> Self {
+        ScrollTrigger {
+            on_settle,
+            settle_source: std::rc::Rc::new(std::cell::Cell::new(None)),
+            last_center: f64::NAN,
+            last_page: 0.0,
+        }
+    }
+
+    /// Called on every scroll tick. Re-arms the settle timer and returns
+    /// `true` when the viewport has moved far enough to queue immediately.
+    pub fn on_scroll(&mut self, value: f64, page: f64) -> bool {
+        let center = value + page / 2.0;
+        let moved = if self.last_center.is_nan() {
+            f64::INFINITY // first ever scroll position always queues
+        } else {
+            (center - self.last_center).abs()
+        };
+        self.arm_settle();
+        moved >= self.last_page.max(page) / 2.0
+    }
+
+    fn arm_settle(&mut self) {
+        // Remove only a still-pending source; an already-fired one is gone
+        // and removing it again would panic.
+        if let Some(source) = self.settle_source.replace(None) {
+            source.remove();
+        }
+        let on_settle = self.on_settle.clone();
+        let settle_source = self.settle_source.clone();
+        self.settle_source.set(Some(glib::timeout_add_local_once(
+            std::time::Duration::from_millis(SETTLE_MILLIS),
+            move || {
+                settle_source.set(None); // fired; the id is no longer live
+                on_settle();
+            },
+        )));
+    }
+
+    /// Record that a queue run happened at this scroll position.
+    pub fn mark_run(&mut self, value: f64, page: f64) {
+        self.last_center = value + page / 2.0;
+        self.last_page = page;
+    }
+}
+
+/// Queue `Generate` requests for items in the viewport without thumbnails.
+/// The visible window is estimated proportionally from the scrolled
+/// window's adjustment extent, which accounts for multiple tiles per row and
+/// GTK's row/column spacing (tile arithmetic from a nominal edge length
+/// diverges badly from real scroll extents).
+pub fn queue_visible_thumbnails<T, S>(
+    grid: &TypedGridView<T, S>,
+    thumbnailer: &Thumbnailer,
+    sender: &relm4::Sender<LazyThumbnailTaskInput>,
+    counter: &AtomicU64,
+    lookahead_screens: f64,
+    trigger: &mut ScrollTrigger,
+) -> bool
+where
+    T: RelmGridItem + ThumbnailableGridItem,
+    S: relm4::typed_view::RelmSelectionExt,
+{
+    if grid.is_empty() {
+        return false;
+    }
+
+    let Some(vadj) = grid.view.vadjustment() else {
+        return false;
+    };
+    let viewport_start = vadj.value();
+    let viewport_height = vadj.page_size();
+    if viewport_height <= 0.0 {
+        // Viewport not allocated yet.
+        return false;
+    }
+
+    let len = grid.len() as usize;
+    if len == 0 {
+        return false;
+    }
+
+    trigger.mark_run(viewport_start, viewport_height);
+
+    // Average scroll extent consumed by one item (accounts for multiple
+    // tiles per row and GTK's spacing). No clamping: the average is what
+    // keeps the window aligned with what's actually on screen.
+    let upper = vadj.upper();
+    let step = (upper / len as f64).max(1.0);
+    let first_index = (viewport_start / step).floor() as usize;
+    // Scan ahead below the viewport so scrolling doesn't outrun generation.
+    // Albums with taller or more variable tiles pass a larger value.
+    let last_index =
+        (((viewport_start + viewport_height * (1.0 + lookahead_screens)) / step).ceil() as usize)
+            .clamp(first_index + 1, len);
+    // The proportional estimate overshoots at the bottom of the grid (the
+    // adjustment's upper bound includes trailing space past the last tile),
+    // which collapses the window onto the final items. Anchor it so at least
+    // one screen of items is always covered.
+    let screen_items = (viewport_height / step).ceil() as usize;
+    let first_index = first_index.min(len.saturating_sub(screen_items));
+    let last_index = last_index.clamp(first_index + 1, len);
+    trace!(
+        "queue_visible_thumbnails: start={} height={} upper={} step={} indexes=({}, {}) len={}",
+        viewport_start, viewport_height, upper, step, first_index, last_index, len
+    );
+
+    // Viewport center as a fractional item index, for distance-based
+    // prioritization in the background task.
+    let center = (viewport_start + viewport_height / 2.0) / step;
+
+    for index in first_index..last_index {
+        let Some(item) = grid.get(index as u32) else {
+            continue;
+        };
+        let borrowed = item.borrow();
+        if thumbnailer.is_failed(borrowed.host_path()) {
+            // Fail marker exists; generation gave up on this file.
+            continue;
+        }
+        let has_thumbnail = thumbnailer
+            .nearest_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Normal)
+            .is_some();
+        if has_thumbnail {
+            continue;
+        }
+        let visual_id = borrowed.visual_id().clone();
+        drop(borrowed);
+        let priority = counter.fetch_add(1, AtomicOrdering::Relaxed);
+        let _ = sender.send(LazyThumbnailTaskInput::Generate(
+            visual_id, priority, center, index, len,
+        ));
+    }
+    true
 }

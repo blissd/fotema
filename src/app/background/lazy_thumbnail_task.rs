@@ -40,11 +40,18 @@ use crate::app::SharedState;
 
 use super::thumbnail_state::ThumbnailState;
 
-/// Maximum number of pending requests in the queue.
-///
-/// Anything beyond this is discarded, on the assumption that a fast scroll
-/// will have moved well past those items by the time they could be processed.
-const QUEUE_CAPACITY: usize = 64;
+// Depth of the handoff queue to the runner threads. Intentionally a
+// rendezvous slot: the scheduler's pending map owns all buffering and
+// ordering, so the channel carries only the next job per runner.
+const QUEUE_CAPACITY: usize = 1;
+
+/// Soft cap on the scheduler's pending map. Entries beyond this are culled by
+/// score (farthest and oldest first) when the map exceeds it.
+const PENDING_HIGH_WATER: usize = 128;
+
+/// Weight of the recency term in request scoring. A request one scroll-tick
+/// newer than another wins if both are similarly distant.
+const RECENCY_EPSILON: f64 = 1.0e-6;
 
 /// Parallelism of thumbnail generation. Kept deliberately low so
 /// scrolling stays smooth even on phones.
@@ -58,14 +65,48 @@ pub enum LazyThumbnailTaskInput {
     // Request a thumbnail for a visual.
     // `priority` is a monotonically increasing sequence number where larger
     // means more recently requested.
-    Generate(VisualId, u64),
+    // `center` is the grid item index at the center of the viewport at the
+    // time the request was made; `len` is the length of the grid it came
+    // from, for normalizing distance-based priorities.
+    Generate(VisualId, u64, f64, usize, usize),
+
+    // A runner finished a generation attempt (success or failure).
+    // Triggers a re-drain so fresh viewport positions are honored promptly.
+    Completed,
 }
 
 /// One queued thumbnail request.
 #[derive(Debug, Clone)]
 struct Request {
     visual: Arc<Visual>,
+
+    /// Monotonic sequence number: larger means more recently requested.
     priority: u64,
+
+    /// Viewport center item index when the request was made.
+    center: f64,
+
+    /// Length of the grid the request came from, for normalizing distance.
+    len: usize,
+
+    /// Index of the requested item in its grid.
+    index: usize,
+}
+
+impl Request {
+    /// Lower is better: closeness to the (latest known) viewport center,
+    /// with a small recency preference for newer requests. Recency is
+    /// normalized against `priority_ceiling` (the newest sequence number
+    /// seen), so the term stays a tiebreaker rather than dominating.
+    fn score(&self, center: f64, priority_ceiling: u64) -> f64 {
+        let span = self.len.max(1) as f64;
+        let recency = if priority_ceiling == 0 {
+            1.0
+        } else {
+            self.priority as f64 / priority_ceiling as f64
+        };
+        (self.index as f64 - center).abs() / span + RECENCY_EPSILON * recency
+    }
 }
 
 pub struct LazyThumbnailTask {
@@ -87,6 +128,8 @@ pub struct LazyThumbnailTask {
 
     /// Submit requests to this queue to be processed by runner threads.
     work_tx: Option<crossbeam_channel::Sender<Request>>,
+
+    sender: ComponentSender<Self>,
 }
 
 impl Worker for LazyThumbnailTask {
@@ -102,7 +145,7 @@ impl Worker for LazyThumbnailTask {
 
     fn init(
         (con, photo_thumbnailer, video_thumbnailer, shared_state, thumbnail_state): Self::Init,
-        _sender: ComponentSender<Self>,
+        sender: ComponentSender<Self>,
     ) -> Self {
         LazyThumbnailTask {
             library_base_dir: None,
@@ -113,6 +156,7 @@ impl Worker for LazyThumbnailTask {
             video_thumbnailer,
             pending: HashMap::new(),
             work_tx: None,
+            sender,
         }
     }
 
@@ -167,15 +211,6 @@ impl Worker for LazyThumbnailTask {
                     }
                 };
 
-                let runner = Arc::new(Runner {
-                    thumbnail_state: self.thumbnail_state.clone(),
-                    in_flight: Arc::new(AtomicUsize::new(0)),
-                    photo_thumbnailer: self.photo_thumbnailer.clone(),
-                    photo_repo,
-                    video_thumbnailer: self.video_thumbnailer.clone(),
-                    video_repo,
-                });
-
                 // Bounded queue of pending work shared with the runner threads.
                 // Only latch the new configuration once everything opened
                 // successfully, so a later Configure can retry.
@@ -183,15 +218,39 @@ impl Worker for LazyThumbnailTask {
                 self.pending.clear();
 
                 let (work_tx, work_rx) = crossbeam_channel::bounded::<Request>(QUEUE_CAPACITY);
+                let (completion_tx, completion_rx) = crossbeam_channel::bounded::<()>(64);
+
+                let runner = Arc::new(Runner {
+                    thumbnail_state: self.thumbnail_state.clone(),
+                    in_flight: Arc::new(AtomicUsize::new(0)),
+                    photo_thumbnailer: self.photo_thumbnailer.clone(),
+                    photo_repo,
+                    video_thumbnailer: self.video_thumbnailer.clone(),
+                    video_repo,
+                    completion_tx: completion_tx.clone(),
+                });
+
+                // Translate completion notifications into component inputs so
+                // the scheduler re-drains after every finished generation.
+                let sender = self.sender.clone();
+                thread::Builder::new()
+                    .name("lazy_thumbnail_completion".to_owned())
+                    .spawn(move || {
+                        while let Ok(()) = completion_rx.recv() {
+                            sender.input(LazyThumbnailTaskInput::Completed);
+                        }
+                    })
+                    .expect("Failed to spawn lazy thumbnail completion relay");
 
                 for _ in 0..PARALLELISM {
                     let runner = runner.clone();
                     let rx = work_rx.clone();
                     let queue_tx = work_tx.clone();
+                    let completion_tx = completion_tx.clone();
                     thread::Builder::new()
                         .name("lazy_thumbnail".to_owned())
                         .spawn(move || {
-                            runner.run(rx, queue_tx);
+                            runner.run(rx, queue_tx, completion_tx);
                         })
                         .expect("Failed to spawn lazy thumbnail runner");
                 }
@@ -201,17 +260,30 @@ impl Worker for LazyThumbnailTask {
             LazyThumbnailTaskInput::Configure(_) => {
                 // Same library base directory as before, so nothing to do.
             }
-            LazyThumbnailTaskInput::Generate(visual_id, priority) => {
+            LazyThumbnailTaskInput::Completed => {
+                // A generation attempt finished: refill the workers so freshly
+                // requested items (which may have reordered pending) win.
+                self.drain();
+            }
+            LazyThumbnailTaskInput::Generate(visual_id, priority, center, index, len) => {
                 let visual = {
                     let data = self.shared_state.read();
                     data.iter().find(|v| v.visual_id == visual_id).cloned()
                 };
 
                 if let Some(visual) = visual {
-                    self.pending
-                        .insert(visual_id.clone(), Request { visual, priority });
+                    self.pending.insert(
+                        visual_id.clone(),
+                        Request {
+                            visual,
+                            priority,
+                            center,
+                            index,
+                            len,
+                        },
+                    );
                     trace!(
-                        "Queued thumbnail request for {:?} (priority {}). Pending: {}",
+                        "Received thumbnail request for {:?} (priority {}). Pending: {}",
                         visual_id,
                         priority,
                         self.pending.len()
@@ -230,43 +302,96 @@ impl Worker for LazyThumbnailTask {
 }
 
 impl LazyThumbnailTask {
-    /// Submit pending requests to runner threads, newest (highest priority) first.
+    /// The freshest viewport center: taken from the newest request (highest
+    /// sequence number), since sequence ordering is global while center
+    /// values are grid positions that jump when switching albums.
+    fn latest_center(&self) -> f64 {
+        self.pending
+            .values()
+            .max_by_key(|r| r.priority)
+            .map(|r| r.center)
+            .unwrap_or(0.0)
+    }
+
+    /// Cull pending requests when the map exceeds the high water mark:
+    /// the farthest-from-viewport and oldest requests go first.
+    fn cull(&mut self) {
+        if self.pending.len() <= PENDING_HIGH_WATER {
+            return;
+        }
+        let center = self.latest_center();
+        let ceiling = self.pending.values().map(|r| r.priority).max().unwrap_or(0);
+
+        let mut scored: Vec<(f64, VisualId)> = self
+            .pending
+            .iter()
+            .map(|(id, r)| (r.score(center, ceiling), id.clone()))
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0)); // worst first
+
+        let excess = self.pending.len() - PENDING_HIGH_WATER;
+        for (_, id) in scored.into_iter().take(excess) {
+            self.pending.remove(&id);
+        }
+        trace!("Culled {} stale pending requests", excess);
+    }
+
+    /// Submit pending requests to runner threads, closest to the viewport
+    /// center first (ties broken by recency). Unsubmitted requests stay
+    /// pending, so newer scroll positions can re-rank them.
     fn drain(&mut self) {
         let Some(ref work_tx) = self.work_tx else {
             return;
         };
+        let work_tx = work_tx.clone();
 
-        // Take all pending requests, highest priority (most recent) first.
-        let mut requests: Vec<Request> = self.pending.drain().map(|(_, r)| r).collect();
-        requests.sort_by(|a, b| b.priority.cmp(&a.priority));
-
-        if requests.is_empty() {
+        if self.pending.is_empty() {
             trace!("Lazy thumbnail queue is empty");
-        } else {
-            info!(
-                "Submitting {} queued thumbnail requests ({} still awaiting generation)",
-                requests.len(),
-                requests.len()
-            );
+            return;
         }
 
-        // Keep only the most recent requests if the queue has grown very large.
-        requests.truncate(QUEUE_CAPACITY);
+        self.cull();
 
-        for request in requests {
-            // The channel is bounded, so if all runner threads are busy and the
-            // buffer is full, discard the request. A later Generate will
-            // re-request it if the item is still visible.
+        // Latest viewport center among pending requests: the requests
+        // themselves are the freshest knowledge of where the user is looking.
+        let center = self.latest_center();
+        let ceiling = self.pending.values().map(|r| r.priority).max().unwrap_or(0);
+
+        let mut requests: Vec<Request> = self.pending.values().cloned().collect();
+        requests.sort_by(|a, b| {
+            a.score(center, ceiling)
+                .total_cmp(&b.score(center, ceiling))
+                .then(b.priority.cmp(&a.priority)) // newer first on ties
+        });
+
+        // Hand a small batch to the bounded channel per pass. Drain runs
+        // again after every completion, so the channel stays shallow: the
+        // FIFO tracks the freshest ranking instead of hoarding stale work.
+        const BATCH: usize = 16;
+        let mut sent = 0usize;
+        for request in requests.into_iter().take(BATCH) {
+            let id = request.visual.visual_id.clone();
             match work_tx.try_send(request) {
-                Ok(()) => {}
+                Ok(()) => {
+                    sent += 1;
+                    self.pending.remove(&id);
+                }
                 Err(crossbeam_channel::TrySendError::Full(_)) => {
-                    debug!("Dropping lazy thumbnail request because queue is full");
+                    break; // channel full; keep pending and retry on next event
                 }
                 Err(crossbeam_channel::TrySendError::Disconnected(_)) => {
                     error!("Lazy thumbnail work queue disconnected");
                     return;
                 }
             }
+        }
+
+        if sent > 0 {
+            info!(
+                "Scheduler handed {} thumbnail request(s) to workers (pending: {})",
+                sent,
+                self.pending.len()
+            );
         }
     }
 }
@@ -294,6 +419,10 @@ struct Runner {
     photo_repo: fotema_core::photo::Repository,
     video_thumbnailer: fotema_core::video::VideoThumbnailer,
     video_repo: fotema_core::video::Repository,
+
+    /// Signalled after each generation attempt so the scheduler refills the
+    /// work queue (and can honor newer priorities).
+    completion_tx: crossbeam_channel::Sender<()>,
 }
 
 impl Runner {
@@ -301,6 +430,7 @@ impl Runner {
         &self,
         rx: crossbeam_channel::Receiver<Request>,
         queue_tx: crossbeam_channel::Sender<Request>,
+        _completion_tx: crossbeam_channel::Sender<()>,
     ) {
         info!("Lazy thumbnail runner started");
         while let Ok(request) = rx.recv() {
@@ -322,7 +452,7 @@ impl Runner {
 
         let in_flight = self.in_flight.fetch_add(1, AtomicOrdering::Relaxed) + 1;
         info!(
-            "Generating thumbnail for {:?} (in flight: {}, queued: {})",
+            "Generating thumbnail for {:?} (in flight: {}, staged: {})",
             visual.visual_id,
             in_flight,
             queue_tx.len()
@@ -353,7 +483,7 @@ impl Runner {
         match outcome {
             Ok(()) => {
                 info!(
-                    "Thumbnail ready for {:?} (in flight: {}, queued: {})",
+                    "Thumbnail ready for {:?} (in flight: {}, staged: {})",
                     visual.visual_id,
                     self.in_flight.load(AtomicOrdering::Relaxed),
                     queue_tx.len()
@@ -365,7 +495,7 @@ impl Runner {
             }
             Err(_) => {
                 info!(
-                    "Thumbnail failed for {:?} (in flight: {}, queued: {})",
+                    "Thumbnail failed for {:?} (in flight: {}, staged: {})",
                     visual.visual_id,
                     self.in_flight.load(AtomicOrdering::Relaxed),
                     queue_tx.len()
@@ -376,6 +506,10 @@ impl Runner {
                     .insert(visual.visual_id.clone());
             }
         }
+
+        // Let the scheduler refill the work queue with the freshest view of
+        // the user's scroll position.
+        let _ = self.completion_tx.try_send(());
     }
 
     fn generate_photo_thumbnail(&self, visual: &Arc<Visual>) -> Result<(), ()> {

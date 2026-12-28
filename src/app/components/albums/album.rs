@@ -4,7 +4,7 @@
 
 use fotema_core::VisualId;
 use fotema_core::YearMonth;
-use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
+use fotema_core::thumbnailify::Thumbnailer;
 
 use gtk::prelude::OrientableExt;
 use relm4::binding::*;
@@ -16,7 +16,7 @@ use relm4::*;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use std::sync::atomic::AtomicU64;
 
 use super::album_filter::AlbumFilter;
 use super::album_sort::AlbumSort;
@@ -28,7 +28,7 @@ use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
-use tracing::{debug, info, trace};
+use tracing::{debug, info};
 
 const NARROW_EDGE_LENGTH: i32 = 112;
 const WIDE_EDGE_LENGTH: i32 = 200;
@@ -61,6 +61,9 @@ pub enum AlbumInput {
 
     // Scroll offset, in pixels.
     ScrollOffset(f64),
+
+    // Request lazy generation of thumbnails for the visible viewport.
+    QueueLazyThumbnails,
 
     // Thumbnail generation state has been updated (e.g. a thumbnail is ready).
     ThumbnailStateChanged(ThumbnailState),
@@ -115,6 +118,14 @@ impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
 
     fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
         &self.thumbnail_version
+    }
+
+    fn host_path(&self) -> &std::path::Path {
+        self.visual.host_path()
+    }
+
+    fn thumbnail_hash(&self) -> String {
+        self.visual.thumbnail_hash()
     }
 }
 
@@ -278,6 +289,10 @@ pub struct Album {
     /// Monotonic counter for assigning priority to lazy thumbnail requests.
     /// Larger = more recently requested.
     lazy_counter: Arc<AtomicU64>,
+
+    /// Decides when a scroll position warrants a queue run: on settle or
+    /// after moving at least half a screen.
+    scroll_trigger: thumbnail_grid::ScrollTrigger,
 }
 
 #[relm4::component(pub)]
@@ -313,6 +328,11 @@ impl SimpleComponent for Album {
                 // FIXME maybe just emit one event at a boundary, instead of emitting an
                 // event for every scroll?
                 connect_value_changed[sender] => move |v| sender.input(AlbumInput::ScrollOffset(v.value())),
+
+                // Fires when the adjustment's bounds change (e.g. when the
+                // viewport is first allocated), so the first screen of
+                // thumbnails is queued without waiting for a scroll.
+                connect_changed[sender] => move |_| sender.input(AlbumInput::QueueLazyThumbnails),
             },
 
         }
@@ -337,6 +357,10 @@ impl SimpleComponent for Album {
             thumbnailer,
             lazy_sender,
             lazy_counter: Arc::new(AtomicU64::new(0)),
+            scroll_trigger: thumbnail_grid::ScrollTrigger::new(std::rc::Rc::new({
+                let sender = sender.clone();
+                move || sender.input(AlbumInput::QueueLazyThumbnails)
+            })),
         };
 
         model.update_filter();
@@ -413,10 +437,20 @@ impl SimpleComponent for Album {
                 self.apply_thumbnail_state(&st);
             }
             AlbumInput::ScrollOffset(offset) => {
-                // Scrolling changes which items are visible, so the set of
-                // lazily generated thumbnails may need updating.
-                self.queue_lazy_thumbnails();
+                // Queue only when scrolling settles or the viewport has moved
+                // well away from the last queued position.
+                if let Some(vadj) = self.photo_grid.view.vadjustment() {
+                    if self
+                        .scroll_trigger
+                        .on_scroll(vadj.value(), vadj.page_size())
+                    {
+                        self.queue_lazy_thumbnails();
+                    }
+                }
                 let _ = sender.output(AlbumOutput::ScrollOffset(offset));
+            }
+            AlbumInput::QueueLazyThumbnails => {
+                self.queue_lazy_thumbnails();
             }
         }
     }
@@ -461,80 +495,18 @@ impl Album {
     /// Request lazy thumbnail generation for visuals in the visible viewport
     /// that don't have a thumbnail yet.
     ///
-    /// The grid's scroll position and viewport height give the row range that
-    /// is visible, and the number of tiles per row gives the item range.
     /// Items in that range without a thumbnail get a `Generate` request with a
     /// priority from a monotonic counter, so most recently requested items are
     /// generated first.
     fn queue_lazy_thumbnails(&mut self) {
-        trace!("queue_lazy_thumbnails: entering");
-        if self.photo_grid.is_empty() {
-            return;
-        }
-
-        let Some(vadj) = self.photo_grid.view.vadjustment() else {
-            return;
-        };
-        let viewport_start = vadj.value();
-        let viewport_height = vadj.page_size();
-        if viewport_height <= 0.0 {
-            trace!(
-                "queue_lazy_thumbnails: viewport not allocated (page_size={})",
-                viewport_height
-            );
-            return;
-        }
-
-        let edge_length = self.edge_length.value() as f64;
-        if edge_length <= 0.0 {
-            return;
-        }
-
-        // Estimate the visible index window proportionally from the
-        // adjustment's own geometry, rather than assuming uniform edge_length
-        // rows: GTK's grid includes row/column spacing, so tile arithmetic
-        // diverges badly from the real scroll extents.
-        let len = self.photo_grid.len() as usize;
-        if len == 0 {
-            return;
-        }
-        let upper = vadj.upper();
-        // Average scroll extent consumed by one item (accounts for multiple
-        // tiles per row and GTK's spacing). No clamping: the average is what
-        // keeps the window aligned with what's actually on screen.
-        let step = (upper / len as f64).max(1.0);
-        let first_index = (viewport_start / step).floor() as usize;
-        let last_index = ((viewport_start + viewport_height) / step).ceil() as usize + 1;
-        let first_index = first_index.min(len.saturating_sub(1));
-        let last_index = last_index.clamp(first_index + 1, len);
-        trace!(
-            "queue_lazy_thumbnails: start={} height={} upper={} step={} indexes=({}, {}) len={}",
-            viewport_start, viewport_height, upper, step, first_index, last_index, len
+        thumbnail_grid::queue_visible_thumbnails(
+            &self.photo_grid,
+            &self.thumbnailer,
+            &self.lazy_sender,
+            &self.lazy_counter,
+            1.5,
+            &mut self.scroll_trigger,
         );
-
-        for index in first_index..last_index {
-            let Some(item) = self.photo_grid.get(index as u32) else {
-                continue;
-            };
-            let borrowed = item.borrow();
-            if self.thumbnailer.is_failed(borrowed.visual.host_path()) {
-                // Fail marker exists; generation gave up on this file.
-                continue;
-            }
-            let has_thumbnail = self
-                .thumbnailer
-                .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
-                .is_some();
-            if has_thumbnail {
-                continue;
-            }
-            let visual_id = borrowed.visual.visual_id.clone();
-            drop(borrowed);
-            let priority = self.lazy_counter.fetch_add(1, AtomicOrdering::Relaxed);
-            let _ = self
-                .lazy_sender
-                .send(LazyThumbnailTaskInput::Generate(visual_id, priority));
-        }
     }
 
     /// Update grid items whose thumbnails have become ready or have failed to generate.

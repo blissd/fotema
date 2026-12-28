@@ -17,7 +17,7 @@ use relm4::*;
 use fotema_core;
 use fotema_core::Year;
 use fotema_core::YearMonth;
-use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
+use fotema_core::thumbnailify::Thumbnailer;
 
 use std::path;
 use std::rc::Rc;
@@ -80,6 +80,9 @@ pub enum MonthsAlbumInput {
     // Adapt to layout
     Adapt(adaptive::Layout),
 
+    // Scrolled. Re-evaluate which thumbnails to lazily generate.
+    ScrollOffset(f64),
+
     Sort(AlbumSort),
 
     // Request lazy generation of thumbnails for the visible viewport.
@@ -101,6 +104,14 @@ impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
 
     fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
         &self.thumbnail_version
+    }
+
+    fn host_path(&self) -> &std::path::Path {
+        self.visual.host_path()
+    }
+
+    fn thumbnail_hash(&self) -> String {
+        self.visual.thumbnail_hash()
     }
 }
 
@@ -213,6 +224,10 @@ pub struct MonthsAlbum {
 
     /// Monotonic counter for assigning priority to lazy thumbnail requests.
     lazy_counter: Arc<std::sync::atomic::AtomicU64>,
+
+    /// Decides when a scroll position warrants a queue run: on settle or
+    /// after moving at least half a screen.
+    scroll_trigger: thumbnail_grid::ScrollTrigger,
 }
 
 #[relm4::component(pub)]
@@ -239,6 +254,20 @@ impl SimpleComponent for MonthsAlbum {
                     sender.input(MonthsAlbumInput::MonthSelected(idx))
                 },
             },
+
+            #[wrap(Some)]
+            set_vadjustment = &gtk::Adjustment {
+                connect_value_changed[sender] => move |v| {
+                    sender.input(MonthsAlbumInput::ScrollOffset(v.value()))
+                },
+
+                // Fires when the adjustment's bounds change (e.g. when the
+                // viewport is first allocated), so the first screen of
+                // thumbnails is queued without waiting for a scroll.
+                connect_changed[sender] => move |_| {
+                    sender.input(MonthsAlbumInput::QueueLazyThumbnails)
+                },
+            },
         }
     }
 
@@ -258,6 +287,10 @@ impl SimpleComponent for MonthsAlbum {
             thumbnailer,
             lazy_sender,
             lazy_counter: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            scroll_trigger: thumbnail_grid::ScrollTrigger::new(std::rc::Rc::new({
+                let sender = sender.clone();
+                move || sender.input(MonthsAlbumInput::QueueLazyThumbnails)
+            })),
         };
 
         let photo_grid_view = &model.photo_grid.view;
@@ -320,6 +353,19 @@ impl SimpleComponent for MonthsAlbum {
             MonthsAlbumInput::QueueLazyThumbnails => {
                 self.queue_lazy_thumbnails();
             }
+            MonthsAlbumInput::ScrollOffset(offset) => {
+                // Queue only when scrolling settles or the viewport has moved
+                // well away from the last queued position.
+                if let Some(vadj) = self.photo_grid.view.vadjustment() {
+                    if self
+                        .scroll_trigger
+                        .on_scroll(vadj.value(), vadj.page_size())
+                    {
+                        self.queue_lazy_thumbnails();
+                    }
+                }
+                let _ = offset;
+            }
         }
     }
 }
@@ -355,56 +401,13 @@ impl MonthsAlbum {
 
     /// Request lazy thumbnail generation for visuals in the visible viewport.
     fn queue_lazy_thumbnails(&mut self) {
-        if self.photo_grid.is_empty() {
-            return;
-        }
-
-        let Some(vadj) = self.photo_grid.view.vadjustment() else {
-            return;
-        };
-        let viewport_start = vadj.value();
-        let viewport_height = vadj.page_size();
-        if viewport_height <= 0.0 {
-            return;
-        }
-
-        let edge_length = self.edge_length.value() as f64;
-        if edge_length <= 0.0 {
-            return;
-        }
-
-        let rows_per_screen = (viewport_height / edge_length).ceil();
-        let first_row = (viewport_start / edge_length).floor() - 1.0;
-        let first_row = first_row.max(0.0);
-        let last_row = first_row + rows_per_screen + 2.0;
-
-        let grid_width = self.photo_grid.view.width() as f64;
-        let per_row = (grid_width / edge_length).floor().max(1.0);
-
-        let first_index = (first_row * per_row) as usize;
-        let last_index =
-            (((last_row + 1.0) * per_row) as usize).min(self.photo_grid.len() as usize);
-
-        for index in first_index..last_index {
-            let Some(item) = self.photo_grid.get(index as u32) else {
-                continue;
-            };
-            let borrowed = item.borrow();
-            let has_thumbnail = self
-                .thumbnailer
-                .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
-                .is_some();
-            if has_thumbnail {
-                continue;
-            }
-            let visual_id = borrowed.visual.visual_id.clone();
-            drop(borrowed);
-            let priority = self
-                .lazy_counter
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let _ = self
-                .lazy_sender
-                .send(LazyThumbnailTaskInput::Generate(visual_id, priority));
-        }
+        thumbnail_grid::queue_visible_thumbnails(
+            &self.photo_grid,
+            &self.thumbnailer,
+            &self.lazy_sender,
+            &self.lazy_counter,
+            1.5,
+            &mut self.scroll_trigger,
+        );
     }
 }

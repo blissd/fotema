@@ -842,6 +842,9 @@ impl SimpleAsyncComponent for App {
             });
 
         state.subscribe(folders_album.sender(), |_| FoldersAlbumInput::Refresh);
+        thumbnail_state.subscribe(folders_album.sender(), |st| {
+            FoldersAlbumInput::ThumbnailStateChanged(st.clone())
+        });
         adaptive_layout.subscribe(folders_album.sender(), |layout| {
             FoldersAlbumInput::Adapt(*layout)
         });

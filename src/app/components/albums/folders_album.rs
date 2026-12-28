@@ -4,14 +4,12 @@
 
 use gtk::prelude::OrientableExt;
 
-use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
+use fotema_core::thumbnailify::Thumbnailer;
 
 use itertools::Itertools;
 
 use relm4::binding::*;
 use relm4::gtk;
-use relm4::gtk::gdk;
-use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
@@ -19,6 +17,7 @@ use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
 use relm4::*;
 
 use std::path;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -27,6 +26,8 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 
 use tracing::{Level, event, info};
 
@@ -43,6 +44,10 @@ struct PhotoGridItem {
     // Length of thumbnail edge to allow for resizing when layout changes.
     edge_length: I32Binding,
 
+    /// Incremented when a thumbnail for this visual becomes ready, so the
+    /// item repaints.
+    thumbnail_version: relm4::binding::U64Binding,
+
     thumbnailer: Rc<Thumbnailer>,
 }
 
@@ -52,6 +57,10 @@ struct Widgets {
 
     // If the gtk::Picture has been bound to edge_length.
     is_bound: bool,
+
+    // Thumbnail version binding and repaint handler of the visual that this
+    // recycled grid item last displayed.
+    thumbnail_reload: Option<(relm4::binding::U64Binding, gtk::glib::SignalHandlerId)>,
 }
 #[derive(Debug)]
 pub enum FoldersAlbumInput {
@@ -71,8 +80,14 @@ pub enum FoldersAlbumInput {
     /// a no-op message to trigger a view redraw.
     Noop,
 
+    // Scrolled. Re-evaluate which thumbnails to lazily generate.
+    ScrollOffset(f64),
+
     // Request lazy generation of thumbnails for the visible viewport.
     QueueLazyThumbnails,
+
+    // A thumbnail became ready or failed to generate.
+    ThumbnailStateChanged(ThumbnailState),
 }
 
 #[derive(Debug)]
@@ -110,6 +125,7 @@ impl RelmGridItem for PhotoGridItem {
             picture,
             label,
             is_bound: false,
+            thumbnail_reload: None,
         };
 
         (my_box, widgets)
@@ -132,35 +148,49 @@ impl RelmGridItem for PhotoGridItem {
             widgets.is_bound = true;
         }
 
-        let thumbnail_size = if self.edge_length.value() == NARROW_EDGE_LENGTH {
-            ThumbnailSize::Normal
-        } else {
-            ThumbnailSize::Large
-        };
+        thumbnail_grid::bind_thumbnail_reload(
+            &self.thumbnail_version,
+            &self.edge_length,
+            &mut widgets.thumbnail_reload,
+            &widgets.picture,
+            self.thumbnailer.clone(),
+            self.visual.host_path(),
+            self.visual.thumbnail_hash(),
+            NARROW_EDGE_LENGTH,
+        );
 
-        let thumbnail_path = self
-            .thumbnailer
-            .nearest_thumbnail(&self.visual.thumbnail_hash(), thumbnail_size);
-
-        if thumbnail_path.is_some() {
-            widgets.picture.set_filename(thumbnail_path);
-            widgets.picture.set_content_fit(gtk::ContentFit::Cover);
-        } else {
-            let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-                "/app/fotema/Fotema/icons/scalable/actions/image-missing-symbolic.svg",
-                200,
-                200,
-                true,
-            )
-            .unwrap();
-            let img = gdk::Texture::for_pixbuf(&pb);
-            widgets.picture.set_paintable(Some(&img));
-            widgets.picture.set_content_fit(gtk::ContentFit::Contain);
-        }
+        // Paint the current thumbnail (or placeholder) synchronously so the
+        // freshly bound item is correct immediately, not just on notify.
+        thumbnail_grid::paint_thumbnail(
+            &widgets.picture,
+            &self.thumbnailer,
+            self.visual.host_path(),
+            &self.visual.thumbnail_hash(),
+            self.edge_length.value(),
+            NARROW_EDGE_LENGTH,
+        );
     }
 
     fn unbind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
         widgets.picture.set_filename(None::<&path::Path>);
+    }
+}
+
+impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
+    fn visual_id(&self) -> &fotema_core::visual::VisualId {
+        &self.visual.visual_id
+    }
+
+    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
+        &self.thumbnail_version
+    }
+
+    fn host_path(&self) -> &Path {
+        self.visual.host_path()
+    }
+
+    fn thumbnail_hash(&self) -> String {
+        self.visual.thumbnail_hash()
     }
 }
 
@@ -176,6 +206,10 @@ pub struct FoldersAlbum {
 
     /// Monotonic counter for assigning priority to lazy thumbnail requests.
     lazy_counter: Arc<std::sync::atomic::AtomicU64>,
+
+    /// Decides when a scroll position warrants a queue run: on settle or
+    /// after moving at least half a screen.
+    scroll_trigger: thumbnail_grid::ScrollTrigger,
 }
 
 #[relm4::component(pub)]
@@ -201,7 +235,21 @@ impl SimpleComponent for FoldersAlbum {
                 connect_activate[sender] => move |_, idx| {
                     sender.input(FoldersAlbumInput::FolderSelected(idx))
                 }
-            }
+            },
+
+            #[wrap(Some)]
+            set_vadjustment = &gtk::Adjustment {
+                connect_value_changed[sender] => move |v| {
+                    sender.input(FoldersAlbumInput::ScrollOffset(v.value()))
+                },
+
+                // Fires when the adjustment's bounds change (e.g. when the
+                // viewport is first allocated), so the first screen of
+                // thumbnails is queued without waiting for a scroll.
+                connect_changed[sender] => move |_| {
+                    sender.input(FoldersAlbumInput::QueueLazyThumbnails)
+                },
+            },
         }
     }
 
@@ -220,6 +268,10 @@ impl SimpleComponent for FoldersAlbum {
             thumbnailer,
             lazy_sender,
             lazy_counter: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            scroll_trigger: thumbnail_grid::ScrollTrigger::new(std::rc::Rc::new({
+                let sender = sender.clone();
+                move || sender.input(FoldersAlbumInput::QueueLazyThumbnails)
+            })),
         };
 
         let pictures_box = &model.photo_grid.view;
@@ -273,6 +325,22 @@ impl SimpleComponent for FoldersAlbum {
             FoldersAlbumInput::QueueLazyThumbnails => {
                 self.queue_lazy_thumbnails();
             }
+            FoldersAlbumInput::ScrollOffset(offset) => {
+                // Queue only when scrolling settles or the viewport has moved
+                // well away from the last queued position.
+                if let Some(vadj) = self.photo_grid.view.vadjustment() {
+                    if self
+                        .scroll_trigger
+                        .on_scroll(vadj.value(), vadj.page_size())
+                    {
+                        self.queue_lazy_thumbnails();
+                    }
+                }
+                let _ = offset;
+            }
+            FoldersAlbumInput::ThumbnailStateChanged(st) => {
+                thumbnail_grid::apply_thumbnail_state(&mut self.photo_grid, &st);
+            }
         }
     }
 }
@@ -295,6 +363,7 @@ impl FoldersAlbum {
                 folder_name: first.folder_name().unwrap_or("-".to_string()),
                 visual: first.clone(),
                 edge_length: self.edge_length.clone(),
+                thumbnail_version: relm4::binding::U64Binding::new(0u64),
                 thumbnailer: self.thumbnailer.clone(),
             };
             pictures.push(album);
@@ -310,56 +379,13 @@ impl FoldersAlbum {
 
     /// Request lazy thumbnail generation for visuals in the visible viewport.
     fn queue_lazy_thumbnails(&mut self) {
-        if self.photo_grid.is_empty() {
-            return;
-        }
-
-        let Some(vadj) = self.photo_grid.view.vadjustment() else {
-            return;
-        };
-        let viewport_start = vadj.value();
-        let viewport_height = vadj.page_size();
-        if viewport_height <= 0.0 {
-            return;
-        }
-
-        let edge_length = self.edge_length.value() as f64;
-        if edge_length <= 0.0 {
-            return;
-        }
-
-        let rows_per_screen = (viewport_height / edge_length).ceil();
-        let first_row = (viewport_start / edge_length).floor() - 1.0;
-        let first_row = first_row.max(0.0);
-        let last_row = first_row + rows_per_screen + 2.0;
-
-        let grid_width = self.photo_grid.view.width() as f64;
-        let per_row = (grid_width / edge_length).floor().max(1.0);
-
-        let first_index = (first_row * per_row) as usize;
-        let last_index =
-            (((last_row + 1.0) * per_row) as usize).min(self.photo_grid.len() as usize);
-
-        for index in first_index..last_index {
-            let Some(item) = self.photo_grid.get(index as u32) else {
-                continue;
-            };
-            let borrowed = item.borrow();
-            let has_thumbnail = self
-                .thumbnailer
-                .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
-                .is_some();
-            if has_thumbnail {
-                continue;
-            }
-            let visual_id = borrowed.visual.visual_id.clone();
-            drop(borrowed);
-            let priority = self
-                .lazy_counter
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let _ = self
-                .lazy_sender
-                .send(LazyThumbnailTaskInput::Generate(visual_id, priority));
-        }
+        thumbnail_grid::queue_visible_thumbnails(
+            &self.photo_grid,
+            &self.thumbnailer,
+            &self.lazy_sender,
+            &self.lazy_counter,
+            2.5,
+            &mut self.scroll_trigger,
+        );
     }
 }
