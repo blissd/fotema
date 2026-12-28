@@ -16,7 +16,6 @@ use relm4::*;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
 
 use super::album_filter::AlbumFilter;
 use super::album_sort::AlbumSort;
@@ -90,9 +89,8 @@ struct PhotoGridItem {
 
     thumbnailer: Rc<Thumbnailer>,
 
-    // Incremented when a new thumbnail has been generated for this visual,
-    // so the item repaints.
-    thumbnail_version: relm4::binding::U64Binding,
+    // Version binding and repaint handler for this item's thumbnail.
+    thumb: thumbnail_grid::ThumbnailBound,
 }
 
 struct PhotoGridItemWidgets {
@@ -104,11 +102,6 @@ struct PhotoGridItemWidgets {
 
     // If the gtk::Picture has been bound to edge_length.
     is_bound: bool,
-
-    // Thumbnail version binding and repaint handler of the visual that this
-    // recycled grid item last displayed, so the stale handler can be
-    // disconnected when a new visual is bound.
-    thumbnail_reload: Option<(relm4::binding::U64Binding, gtk::glib::SignalHandlerId)>,
 }
 
 impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
@@ -117,7 +110,7 @@ impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
     }
 
     fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
-        &self.thumbnail_version
+        self.thumb.version()
     }
 
     fn host_path(&self) -> &std::path::Path {
@@ -185,7 +178,6 @@ impl RelmGridItem for PhotoGridItem {
             duration_overlay,
             duration_label,
             is_bound: false,
-            thumbnail_reload: None,
         };
 
         (root, widgets)
@@ -212,22 +204,11 @@ impl RelmGridItem for PhotoGridItem {
 
         // NOTE thumbnail_version is a glib binding whose notify handler
         // repaints the picture when a lazy thumbnail finishes generating.
-        thumbnail_grid::bind_thumbnail_reload(
-            &self.thumbnail_version,
-            &self.edge_length,
-            &mut widgets.thumbnail_reload,
+        self.thumb.bind(
             &widgets.picture,
+            &self.edge_length,
             self.thumbnailer.clone(),
             self.visual.host_path(),
-            NARROW_EDGE_LENGTH,
-        );
-        // Paint the current thumbnail (or placeholder) synchronously so the
-        // freshly bound item is correct immediately, not just on notify.
-        thumbnail_grid::paint_thumbnail(
-            &widgets.picture,
-            &self.thumbnailer,
-            self.visual.host_path(),
-            self.edge_length.value(),
             NARROW_EDGE_LENGTH,
         );
 
@@ -281,22 +262,10 @@ pub struct Album {
     edge_length: I32Binding,
     thumbnailer: Rc<Thumbnailer>,
 
-    /// Sender for requesting lazy thumbnail generation.
-    lazy_sender: relm4::Sender<LazyThumbnailTaskInput>,
-
-    /// Monotonic counter for assigning priority to lazy thumbnail requests.
-    /// Larger = more recently requested.
-    lazy_counter: Arc<AtomicU64>,
-
     /// Decides when a scroll position warrants a queue run: on settle or
-    /// after moving at least half a screen.
-    scroll_trigger: thumbnail_grid::ScrollTrigger,
-
-    /// Thumbnail-state ids already applied to grid items, so each ready or
-    /// failed thumbnail triggers a repaint once. Optimization to stop the UI
-    /// from freezing: without it, every state-change notification repainted
-    /// (re-decoded) every already-ready thumbnail on the main thread.
-    applied_thumbnails: std::collections::HashSet<fotema_core::visual::VisualId>,
+    /// after moving at least half a screen. Also tracks the priority counter
+    /// and the thumbnail-state ids already applied.
+    thumbnails: thumbnail_grid::ThumbnailQueue,
 }
 
 #[relm4::component(pub)]
@@ -359,13 +328,14 @@ impl SimpleComponent for Album {
             sort: AlbumSort::default(),
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
             thumbnailer,
-            lazy_sender,
-            lazy_counter: Arc::new(AtomicU64::new(0)),
-            scroll_trigger: thumbnail_grid::ScrollTrigger::new(std::rc::Rc::new({
-                let sender = sender.clone();
-                move || sender.input(AlbumInput::QueueLazyThumbnails)
-            })),
-            applied_thumbnails: std::collections::HashSet::new(),
+            thumbnails: thumbnail_grid::ThumbnailQueue::new(
+                lazy_sender,
+                1.5,
+                std::rc::Rc::new({
+                    let sender = sender.clone();
+                    move || sender.input(AlbumInput::QueueLazyThumbnails)
+                }),
+            ),
         };
 
         model.update_filter();
@@ -381,7 +351,8 @@ impl SimpleComponent for Album {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
-                self.queue_lazy_thumbnails();
+                self.thumbnails
+                    .queue_visible(&self.photo_grid, &self.thumbnailer);
             }
             AlbumInput::Refresh => {
                 if *self.active_view.read() == self.view_name {
@@ -439,23 +410,22 @@ impl SimpleComponent for Album {
             AlbumInput::ThumbnailStateChanged(st) => {
                 // A thumbnail has become ready (or failed). Update any grid
                 // item that is currently bound and whose thumbnail has changed.
-                self.apply_thumbnail_state(&st);
+                self.thumbnails.apply_state(&mut self.photo_grid, &st);
             }
             AlbumInput::ScrollOffset(offset) => {
                 // Queue only when scrolling settles or the viewport has moved
                 // well away from the last queued position.
-                if let Some(vadj) = self.photo_grid.view.vadjustment() {
-                    if self
-                        .scroll_trigger
-                        .on_scroll(vadj.value(), vadj.page_size())
-                    {
-                        self.queue_lazy_thumbnails();
-                    }
+                if let Some(vadj) = self.photo_grid.view.vadjustment()
+                    && self.thumbnails.on_scroll(vadj.value(), vadj.page_size())
+                {
+                    self.thumbnails
+                        .queue_visible(&self.photo_grid, &self.thumbnailer);
                 }
                 let _ = sender.output(AlbumOutput::ScrollOffset(offset));
             }
             AlbumInput::QueueLazyThumbnails => {
-                self.queue_lazy_thumbnails();
+                self.thumbnails
+                    .queue_visible(&self.photo_grid, &self.thumbnailer);
             }
         }
     }
@@ -470,7 +440,7 @@ impl Album {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
                     thumbnailer: self.thumbnailer.clone(),
-                    thumbnail_version: relm4::binding::U64Binding::new(0u64),
+                    thumb: thumbnail_grid::ThumbnailBound::new(),
                 })
                 .collect::<Vec<PhotoGridItem>>()
         };
@@ -495,31 +465,5 @@ impl Album {
         let filter = self.filter.clone();
         self.photo_grid
             .add_filter(move |item| filter.clone().filter(&item.visual));
-    }
-
-    /// Request lazy thumbnail generation for visuals in the visible viewport
-    /// that don't have a thumbnail yet.
-    ///
-    /// Items in that range without a thumbnail get a `Generate` request with a
-    /// priority from a monotonic counter, so most recently requested items are
-    /// generated first.
-    fn queue_lazy_thumbnails(&mut self) {
-        thumbnail_grid::queue_visible_thumbnails(
-            &self.photo_grid,
-            &self.thumbnailer,
-            &self.lazy_sender,
-            &self.lazy_counter,
-            1.5,
-            &mut self.scroll_trigger,
-        );
-    }
-
-    /// Update grid items whose thumbnails have become ready or have failed to generate.
-    fn apply_thumbnail_state(&mut self, st: &ThumbnailState) {
-        thumbnail_grid::apply_thumbnail_state(
-            &mut self.photo_grid,
-            st,
-            &mut self.applied_thumbnails,
-        );
     }
 }

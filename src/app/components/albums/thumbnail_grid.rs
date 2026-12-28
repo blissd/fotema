@@ -10,11 +10,17 @@
 //! counter on each item: `bind()` connects a repaint handler to the binding
 //! of the visual currently assigned to the item, and remembers the previous
 //! binding so its handler can be disconnected when the item is recycled.
+//!
+//! [`ThumbnailQueue`] bundles the album-level state for lazy thumbnail
+//! generation (request sender, priority counter, scroll-trigger policy, and
+//! the set of thumbnail state ids already applied), and [`ThumbnailBound`]
+//! bundles the per-item version binding and repaint handler.
 
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
-use relm4::binding::{Binding, U64Binding};
+use fotema_core::visual::VisualId;
+use relm4::binding::{Binding, I32Binding, U64Binding};
 use relm4::gtk;
 use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::glib;
@@ -22,8 +28,10 @@ use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::ObjectExt;
 use relm4::gtk::prelude::ScrollableExt;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
+use std::collections::HashSet;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use tracing::trace;
 
@@ -45,6 +53,71 @@ pub trait ThumbnailableGridItem {
     fn thumbnail_hash(&self) -> String;
 }
 
+/// Per-item thumbnail state: the version binding bumped when a thumbnail
+/// becomes ready or fails, and the repaint handler connected to the version
+/// binding of the visual the recycled item last displayed (so the stale
+/// handler can be disconnected on the next bind).
+#[derive(Debug, Default)]
+pub struct ThumbnailBound {
+    version: U64Binding,
+    reload: Option<(U64Binding, glib::SignalHandlerId)>,
+}
+
+impl ThumbnailBound {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn version(&self) -> &U64Binding {
+        &self.version
+    }
+
+    /// Bind the picture to this item's thumbnail: connect a repaint handler to
+    /// the thumbnail version binding (after disconnecting the previous item's
+    /// handler) and paint the current thumbnail synchronously so the freshly
+    /// bound item is correct immediately, not just on notify.
+    pub fn bind(
+        &mut self,
+        picture: &gtk::Picture,
+        edge_length: &I32Binding,
+        thumbnailer: Rc<Thumbnailer>,
+        host_path: &Path,
+        narrow_edge_length: i32,
+    ) {
+        bind_thumbnail_reload(
+            &self.version,
+            edge_length,
+            &mut self.reload,
+            picture,
+            thumbnailer.clone(),
+            host_path,
+            narrow_edge_length,
+        );
+        paint_thumbnail(
+            picture,
+            &thumbnailer,
+            host_path,
+            edge_length.value(),
+            narrow_edge_length,
+        );
+    }
+}
+
+/// Ids in `st` (ready or failed) that `applied` has not seen before; each is
+/// marked as applied so a thumbnail triggers a repaint once rather than on
+/// every later state change (which would re-decode every ready thumbnail on
+/// the main thread).
+pub fn newly_applied<'a>(
+    st: &'a ThumbnailState,
+    applied: &mut HashSet<VisualId>,
+) -> Vec<&'a VisualId> {
+    st.ready
+        .iter()
+        .chain(st.failed.iter())
+        .filter(|id| applied.insert((*id).clone()))
+        .collect()
+}
+
 /// Bump `thumbnail_version` on every grid item whose thumbnail has become ready
 /// or has definitively failed (fail marker written to the thumbnails cache)
 /// since the last call. `applied` remembers ids already handled, so each
@@ -57,7 +130,7 @@ pub trait ThumbnailableGridItem {
 pub fn apply_thumbnail_state<T, S>(
     grid: &mut TypedGridView<T, S>,
     st: &ThumbnailState,
-    applied: &mut std::collections::HashSet<fotema_core::visual::VisualId>,
+    applied: &mut HashSet<VisualId>,
 ) -> usize
 where
     T: RelmGridItem + ThumbnailableGridItem,
@@ -68,20 +141,16 @@ where
     }
 
     let mut updated = 0;
-    for id in st.ready.iter().chain(st.failed.iter()) {
-        if !applied.insert(id.clone()) {
-            // Already repainted for this visual.
-            continue;
-        }
+    for id in newly_applied(st, applied) {
         // find() searches the unfiltered store and returns a store index, so
         // use get() with it (get_visible would index the filtered model with
         // a store position). The item's binding is the same in either model.
-        if let Some(index) = grid.find(|item| item.visual_id() == id) {
-            if let Some(item) = grid.get(index) {
-                let binding = item.borrow().thumbnail_version().clone();
-                binding.set(binding.get() + 1);
-                updated += 1;
-            }
+        if let Some(index) = grid.find(|item| item.visual_id() == id)
+            && let Some(item) = grid.get(index)
+        {
+            let binding = item.borrow().thumbnail_version().clone();
+            binding.set(binding.get() + 1);
+            updated += 1;
         }
     }
     updated
@@ -230,6 +299,83 @@ impl ScrollTrigger {
     pub fn mark_run(&mut self, value: f64, page: f64) {
         self.last_center = value + page / 2.0;
         self.last_page = page;
+    }
+}
+
+/// Album-level state for lazy thumbnail generation: the request sender, the
+/// request priority counter, the scroll-trigger policy, and the set of
+/// thumbnail-state ids already applied to grid items.
+pub struct ThumbnailQueue {
+    /// Sender for requesting lazy thumbnail generation.
+    sender: relm4::Sender<LazyThumbnailTaskInput>,
+
+    /// Monotonic counter for assigning priority to lazy thumbnail requests.
+    /// Larger = more recently requested.
+    counter: Arc<AtomicU64>,
+
+    /// Decides when a scroll position warrants a queue run: on settle or
+    /// after moving at least half a screen.
+    scroll_trigger: ScrollTrigger,
+
+    /// Thumbnail-state ids already applied to grid items, so each ready or
+    /// failed thumbnail triggers a repaint once. Optimization to stop the UI
+    /// from freezing: without it, every state-change notification repainted
+    /// (re-decoded) every already-ready thumbnail on the main thread.
+    applied: HashSet<VisualId>,
+
+    /// Extra viewport screens to look ahead when queueing, since some albums
+    /// have taller or more variable tiles.
+    lookahead_screens: f64,
+}
+
+impl ThumbnailQueue {
+    /// `on_settle` is called ~250ms after the last scroll tick; typically it
+    /// sends the album's `QueueLazyThumbnails` input.
+    pub fn new(
+        sender: relm4::Sender<LazyThumbnailTaskInput>,
+        lookahead_screens: f64,
+        on_settle: Rc<dyn Fn()>,
+    ) -> Self {
+        ThumbnailQueue {
+            sender,
+            counter: Arc::new(AtomicU64::new(0)),
+            scroll_trigger: ScrollTrigger::new(on_settle),
+            applied: HashSet::new(),
+            lookahead_screens,
+        }
+    }
+
+    /// Request thumbnails for items in the visible viewport without one.
+    pub fn queue_visible<T, S>(&mut self, grid: &TypedGridView<T, S>, thumbnailer: &Thumbnailer)
+    where
+        T: RelmGridItem + ThumbnailableGridItem,
+        S: relm4::typed_view::RelmSelectionExt,
+    {
+        queue_visible_thumbnails(
+            grid,
+            thumbnailer,
+            &self.sender,
+            &self.counter,
+            self.lookahead_screens,
+            &mut self.scroll_trigger,
+        );
+    }
+
+    /// Called on every scroll tick: queue immediately when the viewport has
+    /// moved far enough, otherwise queue when scrolling settles. Returns `true`
+    /// when the caller should queue now.
+    pub fn on_scroll(&mut self, value: f64, page: f64) -> bool {
+        self.scroll_trigger.on_scroll(value, page)
+    }
+
+    /// Bump the version binding of every grid item whose thumbnail has become
+    /// ready or failed since the last call.
+    pub fn apply_state<T, S>(&mut self, grid: &mut TypedGridView<T, S>, st: &ThumbnailState)
+    where
+        T: RelmGridItem + ThumbnailableGridItem,
+        S: relm4::typed_view::RelmSelectionExt,
+    {
+        apply_thumbnail_state(grid, st, &mut self.applied);
     }
 }
 

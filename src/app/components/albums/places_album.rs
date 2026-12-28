@@ -20,6 +20,7 @@ use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use fotema_core::{Visual, VisualId};
@@ -275,10 +276,7 @@ impl SimpleComponent for PlacesAlbum {
                 self.update_on_move(&sender);
             }
             PlacesAlbumInput::ThumbnailStateChanged(st) => {
-                for id in st.ready.iter().chain(st.failed.iter()) {
-                    if !self.applied_thumbnails.insert(id.clone()) {
-                        continue;
-                    }
+                for id in thumbnail_grid::newly_applied(&st, &mut self.applied_thumbnails) {
                     let Some(picture) = self.pins.get(id) else {
                         continue;
                     };
@@ -432,7 +430,10 @@ impl PlacesAlbum {
             // when the map is dragged.
             .sorted_by_key(|x| x.visual.ordering_ts)
             .for_each(|item| {
-                let widget = self.to_pin_thumbnail(&item.visual, Some(item.count), sender);
+                let (widget, picture) =
+                    self.to_pin_thumbnail(&item.visual, Some(item.count), sender);
+                // Kept for live repaint when the thumbnail becomes ready.
+                self.pins.insert(item.visual.visual_id.clone(), picture);
 
                 let marker = shumate::Marker::builder().child(&widget).build();
 
@@ -540,7 +541,7 @@ impl PlacesAlbum {
         let paintable = theme.lookup_icon(
             icon_name,
             &[],
-            WIDE_EDGE_LENGTH as i32,
+            WIDE_EDGE_LENGTH,
             picture.scale_factor(),
             gtk::TextDirection::None,
             gtk::IconLookupFlags::empty(),
@@ -570,11 +571,11 @@ impl PlacesAlbum {
 
     /// Make thumbnail to put onto map
     fn to_pin_thumbnail(
-        &mut self,
+        &self,
         visual: &Visual,
         count: Option<usize>,
         sender: &ComponentSender<PlacesAlbum>,
-    ) -> gtk::AspectFrame {
+    ) -> (gtk::AspectFrame, gtk::Picture) {
         let picture = gtk::Picture::new();
         let hclamp = adw::Clamp::builder()
             .maximum_size(WIDE_EDGE_LENGTH)
@@ -591,8 +592,6 @@ impl PlacesAlbum {
         hclamp.add_write_only_binding(&self.edge_length, "maximum-size");
         vclamp.add_write_only_binding(&self.edge_length, "maximum-size");
 
-        // The picture is kept for live repaint when a thumbnail becomes ready.
-        self.pins.insert(visual.visual_id.clone(), picture.clone());
         self.paint_pin_thumbnail(&picture, visual);
 
         let frame = gtk::Frame::new(None);
@@ -657,6 +656,6 @@ impl PlacesAlbum {
             .child(&frame)
             .build();
 
-        aframe
+        (aframe, picture)
     }
 }
