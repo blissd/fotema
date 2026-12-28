@@ -307,6 +307,10 @@ where
     // prioritization in the background task.
     let center = (viewport_start + viewport_height / 2.0) / step;
 
+    // Index window is derived from the scroll adjustment, which measures
+    // only visible (filtered) items, so look items up in the filtered model:
+    // the unfiltered model holds items hidden by the album's filter (e.g.
+    // pictures while the Video view is active).
     for index in first_index..last_index {
         let Some(item) = grid.get_visible(index as u32) else {
             continue;
