@@ -91,8 +91,8 @@ struct PhotoGridItem {
     thumbnailer: Rc<Thumbnailer>,
 
     // Incremented when a new thumbnail has been generated for this visual,
-    // so bind() knows to reload the image.
-    thumbnail_version: u64,
+    // so the item repaints.
+    thumbnail_version: relm4::binding::U64Binding,
 }
 
 struct PhotoGridItemWidgets {
@@ -104,6 +104,11 @@ struct PhotoGridItemWidgets {
 
     // If the gtk::Picture has been bound to edge_length.
     is_bound: bool,
+
+    // Thumbnail version binding and repaint handler of the visual that this
+    // recycled grid item last displayed, so the stale handler can be
+    // disconnected when a new visual is bound.
+    thumbnail_reload: Option<(relm4::binding::U64Binding, gtk::glib::SignalHandlerId)>,
 }
 
 impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
@@ -111,12 +116,8 @@ impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
         &self.visual.visual_id
     }
 
-    fn thumbnail_version(&self) -> u64 {
-        self.thumbnail_version
-    }
-
-    fn set_thumbnail_version(&mut self, version: u64) {
-        self.thumbnail_version = version;
+    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
+        &self.thumbnail_version
     }
 }
 
@@ -176,6 +177,7 @@ impl RelmGridItem for PhotoGridItem {
             duration_overlay,
             duration_label,
             is_bound: false,
+            thumbnail_reload: None,
         };
 
         (root, widgets)
@@ -200,39 +202,26 @@ impl RelmGridItem for PhotoGridItem {
             widgets.is_bound = true;
         }
 
-        // NOTE thumbnail_version is bumped when a thumbnail is generated,
-        // which nudges the filter and causes GTK to re-run bind, picking up
-        // the newly generated thumbnail. The version value itself is unused,
-        // but referencing it here avoids a dead-code warning and documents
-        // that bind must always re-read from disk.
-        let _ = self.thumbnail_version;
-
-        let thumbnail_size = if self.edge_length.value() == NARROW_EDGE_LENGTH {
-            ThumbnailSize::Normal
-        } else {
-            ThumbnailSize::Large
-        };
-
-        let thumbnail_path = self
-            .thumbnailer
-            .nearest_thumbnail(&self.visual.thumbnail_hash(), thumbnail_size);
-
-        if thumbnail_path.is_some() {
-            widgets.picture.set_filename(thumbnail_path);
-
-            widgets.picture.set_content_fit(gtk::ContentFit::Cover);
-        } else {
-            let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-                "/app/fotema/Fotema/icons/scalable/actions/image-missing-symbolic.svg",
-                200,
-                200,
-                true,
-            )
-            .unwrap();
-            let img = gdk::Texture::for_pixbuf(&pb);
-            widgets.picture.set_paintable(Some(&img));
-            widgets.picture.set_content_fit(gtk::ContentFit::Contain);
-        }
+        // NOTE thumbnail_version is a glib binding whose notify handler
+        // repaints the picture when a lazy thumbnail finishes generating.
+        thumbnail_grid::bind_thumbnail_reload(
+            &self.thumbnail_version,
+            &self.edge_length,
+            &mut widgets.thumbnail_reload,
+            &widgets.picture,
+            self.thumbnailer.clone(),
+            self.visual.thumbnail_hash(),
+            NARROW_EDGE_LENGTH,
+        );
+        // Paint the current thumbnail (or placeholder) synchronously so the
+        // freshly bound item is correct immediately, not just on notify.
+        thumbnail_grid::paint_thumbnail(
+            &widgets.picture,
+            &self.thumbnailer,
+            &self.visual.thumbnail_hash(),
+            self.edge_length.value(),
+            NARROW_EDGE_LENGTH,
+        );
 
         if self.visual.is_motion_photo() {
             widgets.status_overlay.set_visible(true);
@@ -443,7 +432,7 @@ impl Album {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
                     thumbnailer: self.thumbnailer.clone(),
-                    thumbnail_version: 0,
+                    thumbnail_version: relm4::binding::U64Binding::new(0u64),
                 })
                 .collect::<Vec<PhotoGridItem>>()
         };

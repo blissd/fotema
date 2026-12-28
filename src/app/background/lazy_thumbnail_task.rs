@@ -22,6 +22,8 @@ use std::collections::HashMap;
 use std::panic;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering as AtomicOrdering;
 use std::thread;
 use tracing::{debug, error, info};
 
@@ -167,6 +169,7 @@ impl Worker for LazyThumbnailTask {
 
                 let runner = Arc::new(Runner {
                     thumbnail_state: self.thumbnail_state.clone(),
+                    in_flight: Arc::new(AtomicUsize::new(0)),
                     photo_thumbnailer: self.photo_thumbnailer.clone(),
                     photo_repo,
                     video_thumbnailer: self.video_thumbnailer.clone(),
@@ -184,10 +187,11 @@ impl Worker for LazyThumbnailTask {
                 for _ in 0..PARALLELISM {
                     let runner = runner.clone();
                     let rx = work_rx.clone();
+                    let queue_tx = work_tx.clone();
                     thread::Builder::new()
                         .name("lazy_thumbnail".to_owned())
                         .spawn(move || {
-                            runner.run(rx);
+                            runner.run(rx, queue_tx);
                         })
                         .expect("Failed to spawn lazy thumbnail runner");
                 }
@@ -238,6 +242,12 @@ impl LazyThumbnailTask {
 
         if requests.is_empty() {
             debug!("Lazy thumbnail queue is empty");
+        } else {
+            info!(
+                "Submitting {} queued thumbnail requests ({} still awaiting generation)",
+                requests.len(),
+                requests.len()
+            );
         }
 
         // Keep only the most recent requests if the queue has grown very large.
@@ -261,9 +271,25 @@ impl LazyThumbnailTask {
     }
 }
 
+/// RAII guard decrementing the in-flight counter when a generation attempt
+/// ends, on any exit path.
+struct InFlightGuard<'a> {
+    counter: &'a AtomicUsize,
+}
+
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, AtomicOrdering::Relaxed);
+    }
+}
+
 /// Executes thumbnail generation on background threads.
 struct Runner {
     thumbnail_state: Arc<relm4::SharedState<ThumbnailState>>,
+
+    /// Count of thumbnails currently being generated across all runner
+    /// threads, for progress reporting.
+    in_flight: Arc<AtomicUsize>,
     photo_thumbnailer: fotema_core::photo::PhotoThumbnailer,
     photo_repo: fotema_core::photo::Repository,
     video_thumbnailer: fotema_core::video::VideoThumbnailer,
@@ -271,21 +297,41 @@ struct Runner {
 }
 
 impl Runner {
-    pub fn run(&self, rx: crossbeam_channel::Receiver<Request>) {
+    pub fn run(
+        &self,
+        rx: crossbeam_channel::Receiver<Request>,
+        queue_tx: crossbeam_channel::Sender<Request>,
+    ) {
         info!("Lazy thumbnail runner started");
         while let Ok(request) = rx.recv() {
-            self.execute(request);
+            self.execute(request, &queue_tx);
         }
         info!("Lazy thumbnail runner stopped");
     }
 
-    fn execute(&self, request: Request) {
+    fn execute(&self, request: Request, queue_tx: &crossbeam_channel::Sender<Request>) {
         let visual = request.visual;
-        info!("Generating thumbnail for {:?}", visual.visual_id);
 
         if !state::reserve(&visual.visual_id) {
+            debug!(
+                "Skipping {:?}: reserved elsewhere (queued, in flight, or failed)",
+                visual.visual_id
+            );
             return;
         }
+
+        let in_flight = self.in_flight.fetch_add(1, AtomicOrdering::Relaxed) + 1;
+        info!(
+            "Generating thumbnail for {:?} (in flight: {}, queued: {})",
+            visual.visual_id,
+            in_flight,
+            queue_tx.len()
+        );
+
+        let outcome_guard = InFlightGuard {
+            counter: &self.in_flight,
+        };
+        let _ = &outcome_guard; // keep alive until end of scope
 
         let outcome = if visual.picture_path.is_some() && visual.picture_id.is_some() {
             self.generate_photo_thumbnail(&visual)
@@ -300,16 +346,30 @@ impl Runner {
             Err(())
         };
 
+        // Release the in-flight slot before logging the outcome so the
+        // reported count reflects reality after this job finished.
+        drop(outcome_guard);
+
         match outcome {
             Ok(()) => {
-                info!("Thumbnail ready for {:?}", visual.visual_id);
+                info!(
+                    "Thumbnail ready for {:?} (in flight: {}, queued: {})",
+                    visual.visual_id,
+                    self.in_flight.load(AtomicOrdering::Relaxed),
+                    queue_tx.len()
+                );
                 self.thumbnail_state
                     .write()
                     .ready
                     .insert(visual.visual_id.clone());
             }
             Err(_) => {
-                info!("Thumbnail failed for {:?}", visual.visual_id);
+                info!(
+                    "Thumbnail failed for {:?} (in flight: {}, queued: {})",
+                    visual.visual_id,
+                    self.in_flight.load(AtomicOrdering::Relaxed),
+                    queue_tx.len()
+                );
                 self.thumbnail_state
                     .write()
                     .failed
