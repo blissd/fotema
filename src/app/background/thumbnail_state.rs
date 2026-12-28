@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Shared state of which visuals have had thumbnails generated or have
-//! failed to generate.
+//! Thumbnail generation state, published by background tasks to a shared
+//! state that all views subscribe to.
 //!
-//! A background task generates thumbnails and publishes the result here.
-//! All views subscribed to this state will be notified when a thumbnail
-//! becomes available and can update their widgets.
+//! When a thumbnail is generated (or found to already exist), or when
+//! generation fails, the state is published here so that subscribed views
+//! can update their widgets.
 
 use fotema_core::VisualId;
 use std::collections::HashSet;

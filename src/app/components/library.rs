@@ -81,6 +81,7 @@ impl SimpleComponent for Library {
         Arc<adaptive::LayoutState>,
         Rc<Thumbnailer>,
         relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
+        crate::app::ThumbnailSharedState,
     );
     type Input = LibraryInput;
     type Output = LibraryOutput;
@@ -95,7 +96,7 @@ impl SimpleComponent for Library {
     }
 
     fn init(
-        (state, active_view, layout_state, thumbnailer, lazy_thumbnail_sender): Self::Init,
+        (state, active_view, layout_state, thumbnailer, lazy_thumbnail_sender, thumbnail_state): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -115,6 +116,9 @@ impl SimpleComponent for Library {
 
         state.subscribe(all_album.sender(), |_| AlbumInput::Refresh);
         layout_state.subscribe(all_album.sender(), |layout| AlbumInput::Adapt(*layout));
+        thumbnail_state.subscribe(all_album.sender(), |st| {
+            AlbumInput::ThumbnailStateChanged(st.clone())
+        });
 
         let months_album = MonthsAlbum::builder()
             .launch((
@@ -131,6 +135,9 @@ impl SimpleComponent for Library {
         layout_state.subscribe(months_album.sender(), |layout| {
             MonthsAlbumInput::Adapt(*layout)
         });
+        thumbnail_state.subscribe(months_album.sender(), |st| {
+            MonthsAlbumInput::ThumbnailStateChanged(st.clone())
+        });
 
         let years_album = YearsAlbum::builder()
             .launch((
@@ -146,6 +153,9 @@ impl SimpleComponent for Library {
         state.subscribe(years_album.sender(), |_| YearsAlbumInput::Refresh);
         layout_state.subscribe(years_album.sender(), |layout| {
             YearsAlbumInput::Adapt(*layout)
+        });
+        thumbnail_state.subscribe(years_album.sender(), |st| {
+            YearsAlbumInput::ThumbnailStateChanged(st.clone())
         });
 
         let widgets = view_output!();

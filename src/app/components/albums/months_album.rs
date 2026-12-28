@@ -33,6 +33,8 @@ use crate::app::AlbumSort;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 use crate::fl;
 
 use tracing::{Level, event};
@@ -47,6 +49,10 @@ struct PhotoGridItem {
     // Length of thumbnail edge to allow for resizing when layout changes.
     edge_length: I32Binding,
     thumbnailer: Rc<Thumbnailer>,
+
+    /// Incremented when a thumbnail for this visual becomes ready, so bind()
+    /// knows to re-read the thumbnail from disk.
+    thumbnail_version: u64,
 }
 
 struct Widgets {
@@ -76,11 +82,28 @@ pub enum MonthsAlbumInput {
 
     // Request lazy generation of thumbnails for the visible viewport.
     QueueLazyThumbnails,
+
+    // A thumbnail became ready or failed to generate.
+    ThumbnailStateChanged(crate::app::background::thumbnail_state::ThumbnailState),
 }
 
 #[derive(Debug)]
 pub enum MonthsAlbumOutput {
     MonthSelected(YearMonth),
+}
+
+impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
+    fn visual_id(&self) -> &fotema_core::visual::VisualId {
+        &self.visual.visual_id
+    }
+
+    fn thumbnail_version(&self) -> u64 {
+        self.thumbnail_version
+    }
+
+    fn set_thumbnail_version(&mut self, version: u64) {
+        self.thumbnail_version = version;
+    }
 }
 
 impl RelmGridItem for PhotoGridItem {
@@ -289,12 +312,18 @@ impl SimpleComponent for MonthsAlbum {
             MonthsAlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
+            MonthsAlbumInput::ThumbnailStateChanged(st) => {
+                self.apply_thumbnail_state(&st);
+            }
             MonthsAlbumInput::Sort(sort) => {
                 if self.sort != sort {
                     info!("Sort order is now {:?}", sort);
                     self.sort = sort;
                     sender.input(MonthsAlbumInput::Refresh);
                 }
+            }
+            MonthsAlbumInput::ThumbnailStateChanged(st) => {
+                self.apply_thumbnail_state(&st);
             }
             MonthsAlbumInput::QueueLazyThumbnails => {
                 self.queue_lazy_thumbnails();
@@ -313,6 +342,7 @@ impl MonthsAlbum {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
                     thumbnailer: self.thumbnailer.clone(),
+                    thumbnail_version: 0,
                 })
                 .collect::<Vec<PhotoGridItem>>()
         };
@@ -324,6 +354,11 @@ impl MonthsAlbum {
         self.photo_grid.extend_from_iter(all_pictures);
 
         self.sort.scroll_to_end(&mut self.photo_grid);
+    }
+
+    /// Update grid items whose thumbnails have become ready or have failed to generate.
+    fn apply_thumbnail_state(&mut self, st: &ThumbnailState) {
+        thumbnail_grid::apply_thumbnail_state(&mut self.photo_grid, st);
     }
 
     /// Request lazy thumbnail generation for visuals in the visible viewport.

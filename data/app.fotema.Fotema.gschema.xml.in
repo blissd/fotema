@@ -44,7 +44,7 @@
       <summary>Clean the database when Fotema starts.</summary>
     </key>
     <key name="background-thumbnails-enabled" type="b">
-      <default>true</default>
+      <default>false</default>
       <summary>Generate thumbnails for the whole library in the background. If disabled, thumbnails are only generated on demand.</summary>
     </key>
   </schema>

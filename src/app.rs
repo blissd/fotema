@@ -678,6 +678,7 @@ impl SimpleAsyncComponent for App {
                 adaptive_layout.clone(),
                 thumbnailer.clone(),
                 lazy_thumbnail_sender.clone(),
+                thumbnail_state.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 LibraryOutput::View(id) => AppMsg::View(id, AlbumFilter::All),
@@ -722,7 +723,7 @@ impl SimpleAsyncComponent for App {
             AlbumInput::Sort(settings.album_sort)
         });
         thumbnail_state.subscribe(selfies_page.sender(), |st| {
-            AlbumInput::ThumbnailState(st.clone())
+            AlbumInput::ThumbnailStateChanged(st.clone())
         });
 
         let show_selfies = AppWidgets::show_selfies();
@@ -747,7 +748,7 @@ impl SimpleAsyncComponent for App {
             AlbumInput::Sort(settings.album_sort)
         });
         thumbnail_state.subscribe(motion_page.sender(), |st| {
-            AlbumInput::ThumbnailState(st.clone())
+            AlbumInput::ThumbnailStateChanged(st.clone())
         });
 
         let videos_page = Album::builder()
@@ -770,7 +771,7 @@ impl SimpleAsyncComponent for App {
             AlbumInput::Sort(settings.album_sort)
         });
         thumbnail_state.subscribe(videos_page.sender(), |st| {
-            AlbumInput::ThumbnailState(st.clone())
+            AlbumInput::ThumbnailStateChanged(st.clone())
         });
 
         let people_page = PeopleAlbum::builder()
@@ -810,7 +811,7 @@ impl SimpleAsyncComponent for App {
             PersonAlbumInput::Sort(settings.album_sort)
         });
         thumbnail_state.subscribe(person_album.sender(), |st| {
-            PersonAlbumInput::ThumbnailState(st.clone())
+            PersonAlbumInput::ThumbnailStateChanged(st.clone())
         });
 
         let places_page = PlacesAlbum::builder()
@@ -865,7 +866,7 @@ impl SimpleAsyncComponent for App {
             AlbumInput::Sort(settings.album_sort)
         });
         thumbnail_state.subscribe(folder_album.sender(), |st| {
-            AlbumInput::ThumbnailState(st.clone())
+            AlbumInput::ThumbnailStateChanged(st.clone())
         });
 
         let about_dialog = AboutDialog::builder().launch(root.clone()).detach();

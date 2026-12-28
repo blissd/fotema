@@ -206,6 +206,12 @@ impl Worker for LazyThumbnailTask {
                 if let Some(visual) = visual {
                     self.pending
                         .insert(visual_id.clone(), Request { visual, priority });
+                    debug!(
+                        "Queued thumbnail request for {:?} (priority {}). Pending: {}",
+                        visual_id,
+                        priority,
+                        self.pending.len()
+                    );
                 } else {
                     debug!(
                         "Ignoring thumbnail request for unknown visual: {:?}",
@@ -229,6 +235,10 @@ impl LazyThumbnailTask {
         // Take all pending requests, highest priority (most recent) first.
         let mut requests: Vec<Request> = self.pending.drain().map(|(_, r)| r).collect();
         requests.sort_by(|a, b| b.priority.cmp(&a.priority));
+
+        if requests.is_empty() {
+            debug!("Lazy thumbnail queue is empty");
+        }
 
         // Keep only the most recent requests if the queue has grown very large.
         requests.truncate(QUEUE_CAPACITY);
@@ -271,6 +281,7 @@ impl Runner {
 
     fn execute(&self, request: Request) {
         let visual = request.visual;
+        info!("Generating thumbnail for {:?}", visual.visual_id);
 
         if !state::reserve(&visual.visual_id) {
             return;
@@ -291,12 +302,14 @@ impl Runner {
 
         match outcome {
             Ok(()) => {
+                info!("Thumbnail ready for {:?}", visual.visual_id);
                 self.thumbnail_state
                     .write()
                     .ready
                     .insert(visual.visual_id.clone());
             }
             Err(_) => {
+                info!("Thumbnail failed for {:?}", visual.visual_id);
                 self.thumbnail_state
                     .write()
                     .failed

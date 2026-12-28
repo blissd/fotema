@@ -33,6 +33,8 @@ use crate::app::AlbumSort;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 
 const NARROW_EDGE_LENGTH: i32 = 170;
 const WIDE_EDGE_LENGTH: i32 = 200;
@@ -44,6 +46,10 @@ struct PhotoGridItem {
     // Length of thumbnail edge to allow for resizing when layout changes.
     edge_length: I32Binding,
     thumbnailer: Rc<Thumbnailer>,
+
+    /// Incremented when a thumbnail for this visual becomes ready, so bind()
+    /// knows to re-read the thumbnail from disk.
+    thumbnail_version: u64,
 }
 #[derive(Debug)]
 pub enum YearsAlbumInput {
@@ -62,6 +68,9 @@ pub enum YearsAlbumInput {
 
     // Request lazy generation of thumbnails for the visible viewport.
     QueueLazyThumbnails,
+
+    // A thumbnail became ready or failed to generate.
+    ThumbnailStateChanged(crate::app::background::thumbnail_state::ThumbnailState),
 }
 
 #[derive(Debug)]
@@ -75,6 +84,20 @@ struct Widgets {
 
     // If the gtk::Picture has been bound to edge_length.
     is_bound: bool,
+}
+
+impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
+    fn visual_id(&self) -> &fotema_core::visual::VisualId {
+        &self.visual.visual_id
+    }
+
+    fn thumbnail_version(&self) -> u64 {
+        self.thumbnail_version
+    }
+
+    fn set_thumbnail_version(&mut self, version: u64) {
+        self.thumbnail_version = version;
+    }
 }
 
 impl RelmGridItem for PhotoGridItem {
@@ -143,6 +166,11 @@ impl RelmGridItem for PhotoGridItem {
         } else {
             ThumbnailSize::Large
         };
+
+        // Re-read the thumbnail when a lazy generation completed for this visual.
+        if self.thumbnail_version > 0 {
+            // force re-evaluation below
+        }
 
         let thumbnail_path = self
             .thumbnailer
@@ -278,6 +306,9 @@ impl SimpleComponent for YearsAlbum {
             YearsAlbumInput::QueueLazyThumbnails => {
                 self.queue_lazy_thumbnails();
             }
+            YearsAlbumInput::ThumbnailStateChanged(st) => {
+                self.apply_thumbnail_state(&st);
+            }
         }
     }
 }
@@ -292,6 +323,7 @@ impl YearsAlbum {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
                     thumbnailer: self.thumbnailer.clone(),
+                    thumbnail_version: 0,
                 })
                 .collect::<Vec<PhotoGridItem>>()
         };
@@ -303,6 +335,11 @@ impl YearsAlbum {
         self.photo_grid.extend_from_iter(all_pictures);
 
         self.sort.scroll_to_end(&mut self.photo_grid);
+    }
+
+    /// Update grid items whose thumbnails have become ready or have failed to generate.
+    fn apply_thumbnail_state(&mut self, st: &ThumbnailState) {
+        thumbnail_grid::apply_thumbnail_state(&mut self.photo_grid, st);
     }
 
     /// Request lazy thumbnail generation for visuals in the visible viewport.

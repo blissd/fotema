@@ -5,14 +5,18 @@
 use ashpd::documents::{DocumentID, Documents};
 use fotema_core::FlatpakPathBuf;
 use regex::Regex;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tracing::debug;
 
 /// Derive host path from sandbox document path.
 pub async fn host_path(sandbox_path: &Path) -> Option<FlatpakPathBuf> {
-    // If sandbox_path doesn't start with "/run/user/" then
-    // it is a host path.
-    if !sandbox_path.starts_with("/run/user/") {
+    // If sandbox_path isn't a document portal path then it is a host path.
+    // Note: inside a GNOME Builder sandbox the document portal is remapped to
+    // /run/flatpak/doc/... instead of /run/user/$UID/doc/.... The path is
+    // ephemeral, but for development it is acceptable to persist it.
+    let is_doc_path =
+        sandbox_path.starts_with("/run/user/") || sandbox_path.starts_with("/run/flatpak/doc/");
+    if !is_doc_path {
         return Some(FlatpakPathBuf::build(sandbox_path, sandbox_path));
     }
 
@@ -20,7 +24,7 @@ pub async fn host_path(sandbox_path: &Path) -> Option<FlatpakPathBuf> {
     let doc_id: Option<DocumentID> = sandbox_path
         .to_str()
         .and_then(|s| {
-            let re = Regex::new(r"^/run/user/[0-9]+/doc/([0-9a-fA-F]+)/").unwrap();
+            let re = Regex::new(r"^/run/(?:user/[0-9]+|flatpak)/doc/([0-9a-fA-F]+)/").unwrap();
             re.captures(s)
         })
         .and_then(|re_match| re_match.get(1))
@@ -28,6 +32,24 @@ pub async fn host_path(sandbox_path: &Path) -> Option<FlatpakPathBuf> {
 
     if let Some(doc_id) = doc_id {
         debug!("Document ID={:?}", doc_id);
+
+        // Inside a GNOME Builder sandbox the document portal is remapped to
+        // /run/flatpak/doc/..., which is only visible while that sandbox is
+        // alive. Translate it to the standard /run/user/$UID/doc/... form so
+        // the path remains valid inside the app's own sandbox.
+        let sandbox_path = if let Some(s) = sandbox_path.to_str() {
+            if let Some(rest) = s.strip_prefix("/run/flatpak/doc/") {
+                match std::env::var_os("XDG_RUNTIME_DIR") {
+                    Some(runtime_dir) => PathBuf::from(runtime_dir).join("doc").join(rest),
+                    None => sandbox_path.to_path_buf(),
+                }
+            } else {
+                sandbox_path.to_path_buf()
+            }
+        } else {
+            sandbox_path.to_path_buf()
+        };
+
         let proxy = Documents::new().await.unwrap();
         let host_paths = proxy.host_paths(&[doc_id.clone()]).await.unwrap();
         host_paths

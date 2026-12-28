@@ -28,6 +28,7 @@ use crate::app::ViewName;
 use crate::app::adaptive;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 use crate::app::components::progress_monitor::ProgressMonitor as _;
 
 use tracing::{debug, info};
@@ -65,7 +66,7 @@ pub enum AlbumInput {
     ScrollOffset(f64),
 
     // Thumbnail generation state has been updated (e.g. a thumbnail is ready).
-    ThumbnailState(ThumbnailState),
+    ThumbnailStateChanged(ThumbnailState),
 
     // Scroll to top of photo grid, regardless of sort order
     ScrollToTop,
@@ -103,6 +104,20 @@ struct PhotoGridItemWidgets {
 
     // If the gtk::Picture has been bound to edge_length.
     is_bound: bool,
+}
+
+impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
+    fn visual_id(&self) -> &fotema_core::visual::VisualId {
+        &self.visual.visual_id
+    }
+
+    fn thumbnail_version(&self) -> u64 {
+        self.thumbnail_version
+    }
+
+    fn set_thumbnail_version(&mut self, version: u64) {
+        self.thumbnail_version = version;
+    }
 }
 
 impl RelmGridItem for PhotoGridItem {
@@ -404,7 +419,7 @@ impl SimpleComponent for Album {
             AlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
-            AlbumInput::ThumbnailState(st) => {
+            AlbumInput::ThumbnailStateChanged(st) => {
                 // A thumbnail has become ready (or failed). Update any grid
                 // item that is currently bound and whose thumbnail has changed.
                 self.apply_thumbnail_state(&st);
@@ -464,16 +479,23 @@ impl Album {
     /// priority from a monotonic counter, so most recently requested items are
     /// generated first.
     fn queue_lazy_thumbnails(&mut self) {
+        debug!("queue_lazy_thumbnails: entering");
         if self.photo_grid.is_empty() {
+            debug!("queue_lazy_thumbnails: grid empty");
             return;
         }
 
         let Some(vadj) = self.photo_grid.view.vadjustment() else {
+            debug!("queue_lazy_thumbnails: no vadjustment");
             return;
         };
         let viewport_start = vadj.value();
         let viewport_height = vadj.page_size();
         if viewport_height <= 0.0 {
+            debug!(
+                "queue_lazy_thumbnails: viewport not allocated (page_size={})",
+                viewport_height
+            );
             return;
         }
 
@@ -482,20 +504,27 @@ impl Album {
             return;
         }
 
-        // Rows visible, with one row of slack either side to cover partially
-        // visible rows and fast scrolling.
-        let rows_per_screen = (viewport_height / edge_length).ceil();
-        let first_row = (viewport_start / edge_length).floor() - 1.0;
-        let first_row = first_row.max(0.0);
-        let last_row = first_row + rows_per_screen + 2.0;
-
-        // Tiles per row from the grid's actual allocated width.
-        let grid_width = self.photo_grid.view.width() as f64;
-        let per_row = (grid_width / edge_length).floor().max(1.0);
-
-        let first_index = (first_row * per_row) as usize;
-        let last_index =
-            (((last_row + 1.0) * per_row) as usize).min(self.photo_grid.len() as usize);
+        // Estimate the visible index window proportionally from the
+        // adjustment's own geometry, rather than assuming uniform edge_length
+        // rows: GTK's grid includes row/column spacing, so tile arithmetic
+        // diverges badly from the real scroll extents.
+        let len = self.photo_grid.len() as usize;
+        if len == 0 {
+            return;
+        }
+        let upper = vadj.upper();
+        // Average scroll extent consumed by one item (accounts for multiple
+        // tiles per row and GTK's spacing). No clamping: the average is what
+        // keeps the window aligned with what's actually on screen.
+        let step = (upper / len as f64).max(1.0);
+        let first_index = (viewport_start / step).floor() as usize;
+        let last_index = ((viewport_start + viewport_height) / step).ceil() as usize + 1;
+        let first_index = first_index.min(len.saturating_sub(1));
+        let last_index = last_index.clamp(first_index + 1, len);
+        debug!(
+            "queue_lazy_thumbnails: start={} height={} upper={} step={} indexes=({}, {}) len={}",
+            viewport_start, viewport_height, upper, step, first_index, last_index, len
+        );
 
         for index in first_index..last_index {
             let Some(item) = self.photo_grid.get(index as u32) else {
@@ -507,6 +536,10 @@ impl Album {
                 .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
                 .is_some();
             if has_thumbnail {
+                debug!(
+                    "queue_lazy_thumbnails: index {} ({:?}) already has thumbnail",
+                    index, borrowed.visual.visual_id
+                );
                 continue;
             }
             let visual_id = borrowed.visual.visual_id.clone();
@@ -520,25 +553,6 @@ impl Album {
 
     /// Update grid items whose thumbnails have become ready or have failed to generate.
     fn apply_thumbnail_state(&mut self, st: &ThumbnailState) {
-        if st.ready.is_empty() {
-            return;
-        }
-
-        // A ready thumbnail means the file now exists on disk. Update each
-        // matching grid item in place and nudge the filter so GTK re-runs
-        // bind() on visible items, which re-reads the thumbnail path.
-        let mut changed = false;
-        for id in &st.ready {
-            if let Some(index) = self.photo_grid.find(|item| item.visual.visual_id == *id) {
-                if let Some(item) = self.photo_grid.get(index) {
-                    item.borrow_mut().thumbnail_version += 1;
-                    changed = true;
-                }
-            }
-        }
-
-        if changed {
-            self.photo_grid.notify_filter_changed(0);
-        }
+        thumbnail_grid::apply_thumbnail_state(&mut self.photo_grid, st);
     }
 }

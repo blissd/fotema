@@ -77,7 +77,7 @@ pub enum PersonAlbumInput {
     Delete,
 
     /// Thumbnail generation state has been updated
-    ThumbnailState(ThumbnailState),
+    ThumbnailStateChanged(ThumbnailState),
 
     Sort(AlbumSort),
 }
@@ -402,8 +402,10 @@ impl SimpleComponent for PersonAlbum {
                     error!("Couldn't get root widget!");
                 }
             }
-            PersonAlbumInput::ThumbnailState(st) => {
-                self.album.sender().emit(AlbumInput::ThumbnailState(st));
+            PersonAlbumInput::ThumbnailStateChanged(st) => {
+                self.album
+                    .sender()
+                    .emit(AlbumInput::ThumbnailStateChanged(st));
             }
             PersonAlbumInput::Delete => {
                 let Some(ref person) = self.person else {
