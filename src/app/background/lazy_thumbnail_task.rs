@@ -66,9 +66,15 @@ const PENDING_HIGH_WATER: usize = 128;
 /// newer than another wins if both are similarly distant.
 const RECENCY_EPSILON: f64 = 1.0e-6;
 
-/// Parallelism of thumbnail generation. Kept deliberately low so
-/// scrolling stays smooth even on phones.
-const PARALLELISM: usize = 2;
+/// Parallelism of thumbnail generation. Scaled to the machine, but clamped
+/// low so scrolling stays smooth: workers run at nice 19, but decoding is
+/// CPU- and memory-bandwidth heavy, and viewports are small enough that more
+/// than four workers buys little.
+fn parallelism() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get().clamp(2, 4))
+        .unwrap_or(2)
+}
 
 #[derive(Debug)]
 pub enum LazyThumbnailTaskInput {
@@ -277,7 +283,7 @@ impl Worker for LazyThumbnailTask {
                     })
                     .expect("Failed to spawn lazy thumbnail completion relay");
 
-                for _ in 0..PARALLELISM {
+                for _ in 0..parallelism() {
                     let runner = runner.clone();
                     let rx = work_rx.clone();
                     let queue_tx = work_tx.clone();
