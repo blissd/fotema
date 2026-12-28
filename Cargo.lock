@@ -1338,6 +1338,7 @@ dependencies = [
  "i18n-embed-fl",
  "itertools 0.14.0",
  "lazy_static",
+ "libc",
  "libshumate",
  "libshumate-sys",
  "rayon",
