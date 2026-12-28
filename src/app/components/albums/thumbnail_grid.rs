@@ -94,7 +94,6 @@ pub fn paint_thumbnail(
     picture: &gtk::Picture,
     thumbnailer: &Thumbnailer,
     host_path: &Path,
-    hash: &str,
     edge_length: i32,
     narrow_edge_length: i32,
 ) {
@@ -111,7 +110,8 @@ pub fn paint_thumbnail(
         ThumbnailSize::Large
     };
 
-    let thumbnail_path = thumbnailer.nearest_thumbnail(hash, thumbnail_size);
+    let thumbnail_path =
+        thumbnailer.nearest_thumbnail(&thumbnailer.thumbnail_hash(host_path), thumbnail_size);
     if let Some(path) = thumbnail_path {
         picture.set_filename(Some(path));
         picture.set_content_fit(gtk::ContentFit::Cover);
@@ -137,7 +137,6 @@ pub fn paint_icon(picture: &gtk::Picture, icon: &str) {
 /// Connect a repaint handler to an item's thumbnail version binding, after
 /// disconnecting the handler of the previously bound item (grid items are
 /// recycled, so `previous` carries the stale binding between `bind()` calls).
-#[allow(clippy::too_many_arguments)]
 pub fn bind_thumbnail_reload(
     version: &U64Binding,
     edge_length: &relm4::binding::I32Binding,
@@ -145,7 +144,6 @@ pub fn bind_thumbnail_reload(
     picture: &gtk::Picture,
     thumbnailer: Rc<Thumbnailer>,
     host_path: &Path,
-    hash: String,
     narrow_edge_length: i32,
 ) {
     if let Some((old_binding, old_handler)) = previous.take() {
@@ -159,7 +157,6 @@ pub fn bind_thumbnail_reload(
             &picture,
             &thumbnailer,
             &host_path,
-            &hash,
             edge_length.value(),
             narrow_edge_length,
         );

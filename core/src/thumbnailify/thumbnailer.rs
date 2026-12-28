@@ -19,6 +19,7 @@ use super::{
         is_thumbnail_up_to_date,
     },
     hash::compute_hash,
+    hash::compute_hash_for_path,
     sizes::ThumbnailSize,
 };
 
@@ -54,6 +55,11 @@ impl Thumbnailer {
 
     pub fn get_thumbnail_hash_output(&self, hash: &str, size: ThumbnailSize) -> PathBuf {
         file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size)
+    }
+
+    /// The thumbnail filename hash for a source file: MD5 of its file URI.
+    pub fn thumbnail_hash(&self, host_path: &Path) -> String {
+        compute_hash_for_path(host_path)
     }
 
     pub fn get_thumbnail_path(&self, host_path: &Path, size: ThumbnailSize) -> PathBuf {

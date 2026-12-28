@@ -20,7 +20,6 @@ use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
-use crate::app::components::albums::thumbnail_grid;
 
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use fotema_core::{Visual, VisualId};

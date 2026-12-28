@@ -155,7 +155,6 @@ impl RelmGridItem for PhotoGridItem {
             &widgets.picture,
             self.thumbnailer.clone(),
             self.visual.host_path(),
-            self.visual.thumbnail_hash(),
             NARROW_EDGE_LENGTH,
         );
 
@@ -165,7 +164,6 @@ impl RelmGridItem for PhotoGridItem {
             &widgets.picture,
             &self.thumbnailer,
             self.visual.host_path(),
-            &self.visual.thumbnail_hash(),
             self.edge_length.value(),
             NARROW_EDGE_LENGTH,
         );
