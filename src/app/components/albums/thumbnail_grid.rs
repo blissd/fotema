@@ -320,8 +320,10 @@ where
             // Fail marker exists; generation gave up on this file.
             continue;
         }
+        // Grid-sized thumbnail or larger (scaled down on display). Lazy
+        // generation for photos writes Large; videos write Large too.
         let has_thumbnail = thumbnailer
-            .nearest_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Normal)
+            .nearest_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Large)
             .is_some();
         if has_thumbnail {
             continue;

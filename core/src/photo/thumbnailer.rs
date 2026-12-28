@@ -27,16 +27,8 @@ impl PhotoThumbnailer {
     /// Computes a preview square for an image that has been inserted
     /// into the Repository. Preview image will be written to file system and path returned.
     pub async fn thumbnail(&self, path: &FlatpakPathBuf) -> Result<()> {
-        if self.thumbnailer.is_failed(&path.host_path) {
-            anyhow::bail!("Failed thumbnail marker exists for {:?}", path.host_path);
-        }
-
-        self.thumbnail_internal(path, ThumbnailSize::XLarge, ThumbnailQuality::High)
+        self.thumbnail2(path, ThumbnailSize::XLarge, ThumbnailQuality::High)
             .await
-            .map_err(|err| {
-                let _ = self.thumbnailer.write_failed_thumbnail(path);
-                err
-            })
     }
 
     /// Computes a preview square for an image that has been inserted
@@ -47,23 +39,34 @@ impl PhotoThumbnailer {
         size: ThumbnailSize,
         quality: ThumbnailQuality,
     ) -> Result<()> {
+        self.thumbnails(path, &[(size, quality)]).await
+    }
+
+    /// Computes thumbnails of multiple sizes from a single decode of the
+    /// source image. Useful when both the grid-sized thumbnail and the
+    /// larger image used for face detection are wanted.
+    pub async fn thumbnails(
+        &self,
+        path: &FlatpakPathBuf,
+        specs: &[(ThumbnailSize, ThumbnailQuality)],
+    ) -> Result<()> {
         if self.thumbnailer.is_failed(&path.host_path) {
             anyhow::bail!("Failed thumbnail marker exists for {:?}", path.host_path);
         }
 
-        self.thumbnail_internal(path, size, quality)
-            .await
-            .map_err(|err| {
+        match self.thumbnail_internal(path, specs).await {
+            std::result::Result::Ok(()) => Ok(()),
+            Err(err) => {
                 let _ = self.thumbnailer.write_failed_thumbnail(path);
-                err
-            })
+                Err(err)
+            }
+        }
     }
 
     async fn thumbnail_internal(
         &self,
         path: &FlatpakPathBuf,
-        size: ThumbnailSize,
-        quality: ThumbnailQuality,
+        specs: &[(ThumbnailSize, ThumbnailQuality)],
     ) -> Result<()> {
         let file = gio::File::for_path(&path.sandbox_path);
         let loader = glycin::Loader::new(file);
@@ -82,9 +85,11 @@ impl PhotoThumbnailer {
 
         let src_image = texture_utils::texture_to_rgba(frame.texture())?;
 
-        let _ = self
-            .thumbnailer
-            .generate_thumbnail(path, size, quality, src_image)?;
+        for (size, quality) in specs {
+            let _ =
+                self.thumbnailer
+                    .generate_thumbnail(path, *size, *quality, src_image.clone())?;
+        }
 
         Ok(())
     }

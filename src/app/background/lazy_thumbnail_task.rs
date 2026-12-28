@@ -33,6 +33,7 @@ use fotema_core::VisualId;
 use fotema_core::database;
 use fotema_core::photo::PhotoThumbnailer;
 use fotema_core::thumbnailify::state;
+use fotema_core::thumbnailify::{ThumbnailQuality, ThumbnailSize};
 use fotema_core::video::VideoThumbnailer;
 
 use crate::APP_ID;
@@ -527,7 +528,11 @@ impl Runner {
         // Careful! panic::catch_unwind returns Ok(Err) if the evaluated expression returns
         // an error but doesn't panic.
         let result = panic::catch_unwind(|| {
-            block_on(async { self.photo_thumbnailer.thumbnail(path).await })
+            block_on(async {
+                self.photo_thumbnailer
+                    .thumbnail2(path, ThumbnailSize::Large, ThumbnailQuality::Normal)
+                    .await
+            })
         });
 
         match result {
