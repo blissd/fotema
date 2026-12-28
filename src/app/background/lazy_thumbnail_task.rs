@@ -253,9 +253,14 @@ impl Worker for LazyThumbnailTask {
                     }
                 };
 
-                // Bounded queue of pending work shared with the runner threads.
-                // Only latch the new configuration once everything opened
-                // successfully, so a later Configure can retry.
+                // Open the photo and video repositories BEFORE latching the
+                // new configuration or creating the bounded work queue shared
+                // with the runner threads. If either open fails (e.g. a
+                // transient error while the library directory is being
+                // swapped), self.library_base_dir stays None and the previous
+                // configuration is untouched, so a subsequent Configure
+                // message can retry the whole setup from a clean slate
+                // instead of a half-initialised runner pool.
                 self.library_base_dir = Some(library_base_dir);
                 self.pending.clear();
 
