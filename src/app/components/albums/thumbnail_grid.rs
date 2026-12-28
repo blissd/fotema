@@ -16,10 +16,9 @@ use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use relm4::binding::{Binding, U64Binding};
 use relm4::gtk;
 use relm4::gtk::gdk_pixbuf;
-use relm4::gtk::glib;
 use relm4::gtk::prelude::ObjectExt;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
-use std::marker::PhantomData;
+use std::path::Path;
 use std::rc::Rc;
 
 /// A grid item whose thumbnail can be lazily generated.
@@ -32,7 +31,8 @@ pub trait ThumbnailableGridItem {
     fn thumbnail_version(&self) -> &U64Binding;
 }
 
-/// Bump `thumbnail_version` on every grid item whose thumbnail is now ready.
+/// Bump `thumbnail_version` on every grid item whose thumbnail is now ready
+/// or has definitively failed (fail marker written to the thumbnails cache).
 /// The version binding notifies the item's repaint handler (connected in
 /// [`bind_thumbnail_reload`]), which re-reads the thumbnail from disk.
 ///
@@ -42,12 +42,12 @@ where
     T: RelmGridItem + ThumbnailableGridItem,
     S: relm4::typed_view::RelmSelectionExt,
 {
-    if st.ready.is_empty() {
+    if st.ready.is_empty() && st.failed.is_empty() {
         return 0;
     }
 
     let mut updated = 0;
-    for id in &st.ready {
+    for id in st.ready.iter().chain(st.failed.iter()) {
         if let Some(index) = grid.find(|item| item.visual_id() == id) {
             if let Some(item) = grid.get(index) {
                 let binding = item.borrow().thumbnail_version().clone();
@@ -59,15 +59,24 @@ where
     updated
 }
 
-/// Repaint a picture widget with the item's thumbnail, or a placeholder if
+/// Repaint a picture widget with the item's thumbnail, a broken placeholder
+/// if a fail marker exists for the source file, or a neutral placeholder if
 /// no thumbnail file exists.
 pub fn paint_thumbnail(
     picture: &gtk::Picture,
     thumbnailer: &Thumbnailer,
+    host_path: &Path,
     hash: &str,
     edge_length: i32,
     narrow_edge_length: i32,
 ) {
+    if thumbnailer.is_failed(host_path) {
+        // Generation was attempted and gave up (fail marker in the
+        // thumbnails cache). Distinct from "not yet generated".
+        paint_icon(picture, "item-missing-symbolic");
+        return;
+    }
+
     let thumbnail_size = if edge_length == narrow_edge_length {
         ThumbnailSize::Normal
     } else {
@@ -79,17 +88,22 @@ pub fn paint_thumbnail(
         picture.set_filename(Some(path));
         picture.set_content_fit(gtk::ContentFit::Cover);
     } else {
-        let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-            "/app/fotema/Fotema/icons/scalable/actions/image-missing-symbolic.svg",
-            200,
-            200,
-            true,
-        )
-        .unwrap();
-        let img = relm4::gtk::gdk::Texture::for_pixbuf(&pb);
-        picture.set_paintable(Some(&img));
-        picture.set_content_fit(gtk::ContentFit::Contain);
+        paint_icon(picture, "image-missing-symbolic");
     }
+}
+
+/// Paint a symbolic icon as the picture's contents.
+fn paint_icon(picture: &gtk::Picture, icon: &str) {
+    let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
+        &format!("/app/fotema/Fotema/icons/scalable/actions/{icon}.svg"),
+        200,
+        200,
+        true,
+    )
+    .unwrap();
+    let img = relm4::gtk::gdk::Texture::for_pixbuf(&pb);
+    picture.set_paintable(Some(&img));
+    picture.set_content_fit(gtk::ContentFit::Contain);
 }
 
 /// Connect a repaint handler to an item's thumbnail version binding, after
@@ -102,6 +116,7 @@ pub fn bind_thumbnail_reload(
     previous: &mut Option<(U64Binding, gtk::glib::SignalHandlerId)>,
     picture: &gtk::Picture,
     thumbnailer: Rc<Thumbnailer>,
+    host_path: &Path,
     hash: String,
     narrow_edge_length: i32,
 ) {
@@ -110,10 +125,12 @@ pub fn bind_thumbnail_reload(
     }
     let edge_length = edge_length.clone();
     let picture = picture.clone();
+    let host_path = host_path.to_owned();
     let handler = version.connect_notify_local(Some("value"), move |_binding, _pspec| {
         paint_thumbnail(
             &picture,
             &thumbnailer,
+            &host_path,
             &hash,
             edge_length.value(),
             narrow_edge_length,
@@ -121,7 +138,3 @@ pub fn bind_thumbnail_reload(
     });
     *previous = Some((version.clone(), handler));
 }
-
-/// Convenience so callers don't need to name PhantomData when a helper is
-/// generic over the selection type but doesn't use it.
-pub type PhantomSelection<S> = PhantomData<S>;

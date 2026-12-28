@@ -9,8 +9,6 @@ use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use gtk::prelude::OrientableExt;
 use relm4::binding::*;
 use relm4::gtk;
-use relm4::gtk::gdk;
-use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::*;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
@@ -29,9 +27,8 @@ use crate::app::adaptive;
 use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
-use crate::app::components::progress_monitor::ProgressMonitor as _;
 
-use tracing::{debug, info};
+use tracing::{debug, info, trace};
 
 const NARROW_EDGE_LENGTH: i32 = 112;
 const WIDE_EDGE_LENGTH: i32 = 200;
@@ -210,6 +207,7 @@ impl RelmGridItem for PhotoGridItem {
             &mut widgets.thumbnail_reload,
             &widgets.picture,
             self.thumbnailer.clone(),
+            self.visual.host_path(),
             self.visual.thumbnail_hash(),
             NARROW_EDGE_LENGTH,
         );
@@ -218,6 +216,7 @@ impl RelmGridItem for PhotoGridItem {
         thumbnail_grid::paint_thumbnail(
             &widgets.picture,
             &self.thumbnailer,
+            self.visual.host_path(),
             &self.visual.thumbnail_hash(),
             self.edge_length.value(),
             NARROW_EDGE_LENGTH,
@@ -468,20 +467,18 @@ impl Album {
     /// priority from a monotonic counter, so most recently requested items are
     /// generated first.
     fn queue_lazy_thumbnails(&mut self) {
-        debug!("queue_lazy_thumbnails: entering");
+        trace!("queue_lazy_thumbnails: entering");
         if self.photo_grid.is_empty() {
-            debug!("queue_lazy_thumbnails: grid empty");
             return;
         }
 
         let Some(vadj) = self.photo_grid.view.vadjustment() else {
-            debug!("queue_lazy_thumbnails: no vadjustment");
             return;
         };
         let viewport_start = vadj.value();
         let viewport_height = vadj.page_size();
         if viewport_height <= 0.0 {
-            debug!(
+            trace!(
                 "queue_lazy_thumbnails: viewport not allocated (page_size={})",
                 viewport_height
             );
@@ -510,7 +507,7 @@ impl Album {
         let last_index = ((viewport_start + viewport_height) / step).ceil() as usize + 1;
         let first_index = first_index.min(len.saturating_sub(1));
         let last_index = last_index.clamp(first_index + 1, len);
-        debug!(
+        trace!(
             "queue_lazy_thumbnails: start={} height={} upper={} step={} indexes=({}, {}) len={}",
             viewport_start, viewport_height, upper, step, first_index, last_index, len
         );
@@ -520,15 +517,15 @@ impl Album {
                 continue;
             };
             let borrowed = item.borrow();
+            if self.thumbnailer.is_failed(borrowed.visual.host_path()) {
+                // Fail marker exists; generation gave up on this file.
+                continue;
+            }
             let has_thumbnail = self
                 .thumbnailer
                 .nearest_thumbnail(&borrowed.visual.thumbnail_hash(), ThumbnailSize::Normal)
                 .is_some();
             if has_thumbnail {
-                debug!(
-                    "queue_lazy_thumbnails: index {} ({:?}) already has thumbnail",
-                    index, borrowed.visual.visual_id
-                );
                 continue;
             }
             let visual_id = borrowed.visual.visual_id.clone();

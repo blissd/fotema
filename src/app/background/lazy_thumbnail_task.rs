@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering as AtomicOrdering;
 use std::thread;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, trace};
 
 use fotema_core::FlatpakPathBuf;
 use fotema_core::Visual;
@@ -210,7 +210,7 @@ impl Worker for LazyThumbnailTask {
                 if let Some(visual) = visual {
                     self.pending
                         .insert(visual_id.clone(), Request { visual, priority });
-                    debug!(
+                    trace!(
                         "Queued thumbnail request for {:?} (priority {}). Pending: {}",
                         visual_id,
                         priority,
@@ -241,7 +241,7 @@ impl LazyThumbnailTask {
         requests.sort_by(|a, b| b.priority.cmp(&a.priority));
 
         if requests.is_empty() {
-            debug!("Lazy thumbnail queue is empty");
+            trace!("Lazy thumbnail queue is empty");
         } else {
             info!(
                 "Submitting {} queued thumbnail requests ({} still awaiting generation)",
@@ -313,7 +313,7 @@ impl Runner {
         let visual = request.visual;
 
         if !state::reserve(&visual.visual_id) {
-            debug!(
+            trace!(
                 "Skipping {:?}: reserved elsewhere (queued, in flight, or failed)",
                 visual.visual_id
             );

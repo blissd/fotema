@@ -7,8 +7,6 @@ use gtk::prelude::OrientableExt;
 use itertools::Itertools;
 use relm4::binding::*;
 use relm4::gtk;
-use relm4::gtk::gdk;
-use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::FrameExt;
 use relm4::gtk::prelude::ScrollableExt;
@@ -180,6 +178,7 @@ impl RelmGridItem for PhotoGridItem {
             &mut widgets.thumbnail_reload,
             &widgets.picture,
             self.thumbnailer.clone(),
+            self.visual.host_path(),
             self.visual.thumbnail_hash(),
             NARROW_EDGE_LENGTH,
         );
@@ -189,6 +188,7 @@ impl RelmGridItem for PhotoGridItem {
         thumbnail_grid::paint_thumbnail(
             &widgets.picture,
             &self.thumbnailer,
+            self.visual.host_path(),
             &self.visual.thumbnail_hash(),
             self.edge_length.value(),
             NARROW_EDGE_LENGTH,
@@ -316,9 +316,6 @@ impl SimpleComponent for MonthsAlbum {
                     self.sort = sort;
                     sender.input(MonthsAlbumInput::Refresh);
                 }
-            }
-            MonthsAlbumInput::ThumbnailStateChanged(st) => {
-                self.apply_thumbnail_state(&st);
             }
             MonthsAlbumInput::QueueLazyThumbnails => {
                 self.queue_lazy_thumbnails();
