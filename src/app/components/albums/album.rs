@@ -23,7 +23,6 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::adaptive;
-use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
@@ -260,7 +259,7 @@ pub struct Album {
     filter: AlbumFilter,
     sort: AlbumSort,
     edge_length: I32Binding,
-    thumbnailer: Rc<Thumbnailer>,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
 
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen. Also tracks the priority counter
@@ -275,9 +274,7 @@ impl SimpleComponent for Album {
         ActiveView,
         ViewName,
         AlbumFilter,
-        Rc<Thumbnailer>,
-        relm4::Sender<LazyThumbnailTaskInput>,
-        std::sync::Arc<std::sync::atomic::AtomicU64>,
+        thumbnail_grid::ThumbnailContext,
     );
     type Input = AlbumInput;
     type Output = AlbumOutput;
@@ -313,7 +310,7 @@ impl SimpleComponent for Album {
     }
 
     fn init(
-        (state, active_view, view_name, filter, thumbnailer, lazy_sender, epoch): Self::Init,
+        (state, active_view, view_name, filter, thumb_ctx): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -328,10 +325,9 @@ impl SimpleComponent for Album {
             filter,
             sort: AlbumSort::default(),
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
-            thumbnailer,
-            thumbnails: thumbnail_grid::ThumbnailQueue::new(
-                lazy_sender,
-                epoch,
+            thumb_ctx: thumb_ctx.clone(),
+            thumbnails: thumbnail_grid::ThumbnailQueue::from_context(
+                &thumb_ctx,
                 1.5,
                 std::rc::Rc::new({
                     let sender = sender.clone();
@@ -353,8 +349,7 @@ impl SimpleComponent for Album {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
-                self.thumbnails
-                    .queue_visible(&self.photo_grid, &self.thumbnailer);
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             AlbumInput::Refresh => {
                 if *self.active_view.read() == self.view_name {
@@ -420,14 +415,12 @@ impl SimpleComponent for Album {
                 if let Some(vadj) = self.photo_grid.view.vadjustment()
                     && self.thumbnails.on_scroll(vadj.value(), vadj.page_size())
                 {
-                    self.thumbnails
-                        .queue_visible(&self.photo_grid, &self.thumbnailer);
+                    self.thumbnails.queue_visible(&self.photo_grid);
                 }
                 let _ = sender.output(AlbumOutput::ScrollOffset(offset));
             }
             AlbumInput::QueueLazyThumbnails => {
-                self.thumbnails
-                    .queue_visible(&self.photo_grid, &self.thumbnailer);
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
         }
     }
@@ -441,7 +434,7 @@ impl Album {
                 .map(|visual| PhotoGridItem {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
-                    thumbnailer: self.thumbnailer.clone(),
+                    thumbnailer: self.thumb_ctx.thumbnailer.clone(),
                     thumb: thumbnail_grid::ThumbnailBound::new(),
                 })
                 .collect::<Vec<PhotoGridItem>>()

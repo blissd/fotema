@@ -25,7 +25,6 @@ use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
-use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
@@ -179,7 +178,7 @@ pub struct FoldersAlbum {
     active_view: ActiveView,
     photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
-    thumbnailer: Rc<Thumbnailer>,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
 
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen. Also tracks the priority counter
@@ -189,13 +188,7 @@ pub struct FoldersAlbum {
 
 #[relm4::component(pub)]
 impl SimpleComponent for FoldersAlbum {
-    type Init = (
-        SharedState,
-        ActiveView,
-        Rc<Thumbnailer>,
-        relm4::Sender<LazyThumbnailTaskInput>,
-        std::sync::Arc<std::sync::atomic::AtomicU64>,
-    );
+    type Init = (SharedState, ActiveView, thumbnail_grid::ThumbnailContext);
     type Input = FoldersAlbumInput;
     type Output = FoldersAlbumOutput;
 
@@ -230,7 +223,7 @@ impl SimpleComponent for FoldersAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer, lazy_sender, epoch): Self::Init,
+        (state, active_view, thumb_ctx): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -241,10 +234,9 @@ impl SimpleComponent for FoldersAlbum {
             active_view,
             photo_grid,
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
-            thumbnailer,
-            thumbnails: thumbnail_grid::ThumbnailQueue::new(
-                lazy_sender,
-                epoch,
+            thumb_ctx: thumb_ctx.clone(),
+            thumbnails: thumbnail_grid::ThumbnailQueue::from_context(
+                &thumb_ctx,
                 2.5,
                 std::rc::Rc::new({
                     let sender = sender.clone();
@@ -270,8 +262,7 @@ impl SimpleComponent for FoldersAlbum {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
-                self.thumbnails
-                    .queue_visible(&self.photo_grid, &self.thumbnailer);
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             FoldersAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Folders {
@@ -303,8 +294,7 @@ impl SimpleComponent for FoldersAlbum {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
             FoldersAlbumInput::QueueLazyThumbnails => {
-                self.thumbnails
-                    .queue_visible(&self.photo_grid, &self.thumbnailer);
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             FoldersAlbumInput::ScrollOffset(offset) => {
                 // Queue only when scrolling settles or the viewport has moved
@@ -312,8 +302,7 @@ impl SimpleComponent for FoldersAlbum {
                 if let Some(vadj) = self.photo_grid.view.vadjustment()
                     && self.thumbnails.on_scroll(vadj.value(), vadj.page_size())
                 {
-                    self.thumbnails
-                        .queue_visible(&self.photo_grid, &self.thumbnailer);
+                    self.thumbnails.queue_visible(&self.photo_grid);
                 }
                 let _ = offset;
             }
@@ -343,7 +332,7 @@ impl FoldersAlbum {
                 visual: first.clone(),
                 edge_length: self.edge_length.clone(),
                 thumb: thumbnail_grid::ThumbnailBound::new(),
-                thumbnailer: self.thumbnailer.clone(),
+                thumbnailer: self.thumb_ctx.thumbnailer.clone(),
             };
             pictures.push(album);
         }

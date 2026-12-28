@@ -327,21 +327,82 @@ impl ScrollTrigger {
     }
 }
 
-/// Album-level state for lazy thumbnail generation: the request sender, the
-/// request priority counter, the scroll-trigger policy, and the set of
-/// thumbnail-state ids already applied to grid items.
-pub struct ThumbnailQueue {
+/// Everything an album view needs to display and lazily generate thumbnails.
+/// Constructed once in the app and cloned into each album's `Init` tuple.
+#[derive(Clone)]
+pub struct ThumbnailContext {
+    /// Generates and locates thumbnails on disk; also used synchronously when
+    /// painting grid items and pins.
+    pub thumbnailer: Rc<Thumbnailer>,
+
     /// Sender for requesting lazy thumbnail generation.
-    sender: relm4::Sender<LazyThumbnailTaskInput>,
+    lazy_sender: relm4::Sender<LazyThumbnailTaskInput>,
 
     /// Monotonic counter for assigning priority to lazy thumbnail requests.
-    /// Larger = more recently requested.
+    /// Larger = more recently requested. Only a recency stamp, so one
+    /// app-wide counter is fine.
     counter: Arc<AtomicU64>,
 
-    /// Shared, monotonically increasing generation counter over queue runs.
-    /// Bumped once per run; the worker discards pending requests from older
-    /// epochs, so switching views starts the new view's thumbnails at once.
+    /// Shared, monotonically increasing generation counter over queue runs;
+    /// see `LazyThumbnailTaskInput::Generate`. Bumped once per run; the worker
+    /// discards pending and staged requests from older epochs, so switching
+    /// views starts the new view's thumbnails at once.
     epoch: Arc<AtomicU64>,
+}
+
+impl ThumbnailContext {
+    pub fn new(
+        thumbnailer: Rc<Thumbnailer>,
+        lazy_sender: relm4::Sender<LazyThumbnailTaskInput>,
+    ) -> Self {
+        ThumbnailContext {
+            thumbnailer,
+            lazy_sender,
+            counter: Arc::new(AtomicU64::new(0)),
+            epoch: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    /// Allocate a priority: a monotonic sequence number where larger means
+    /// more recently requested.
+    pub fn priority(&self) -> u64 {
+        self.counter.fetch_add(1, AtomicOrdering::Relaxed)
+    }
+
+    /// Mint a new epoch for a queue run: a newer run supersedes the previous
+    /// run's pending and staged requests.
+    pub fn bump_epoch(&self) -> u64 {
+        self.epoch.fetch_add(1, AtomicOrdering::Relaxed) + 1
+    }
+
+    /// Current epoch without bumping it.
+    fn current_epoch(&self) -> u64 {
+        self.epoch.load(AtomicOrdering::Relaxed)
+    }
+
+    pub fn send_generate(&self, visual_id: VisualId, ranking: Ranking) {
+        let epoch = self.current_epoch();
+        let _ = self
+            .lazy_sender
+            .send(LazyThumbnailTaskInput::Generate(visual_id, epoch, ranking));
+    }
+
+    /// Build the per-album queue state for a grid album.
+    pub fn queue(&self, lookahead_screens: f64, on_settle: Rc<dyn Fn()>) -> ThumbnailQueue {
+        ThumbnailQueue {
+            scroll_trigger: ScrollTrigger::new(on_settle),
+            applied: HashSet::new(),
+            lookahead_screens,
+            context: self.clone(),
+        }
+    }
+}
+
+/// Album-level state for lazy thumbnail generation: the scroll-trigger
+/// policy and the set of thumbnail-state ids already applied to grid items.
+/// Request plumbing (sender, priority, epoch) lives in `ThumbnailContext`.
+pub struct ThumbnailQueue {
+    context: ThumbnailContext,
 
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen.
@@ -361,40 +422,115 @@ pub struct ThumbnailQueue {
 impl ThumbnailQueue {
     /// `on_settle` is called ~250ms after the last scroll tick; typically it
     /// sends the album's `QueueLazyThumbnails` input.
-    pub fn new(
-        sender: relm4::Sender<LazyThumbnailTaskInput>,
-        epoch: Arc<AtomicU64>,
+    pub fn from_context(
+        context: &ThumbnailContext,
         lookahead_screens: f64,
         on_settle: Rc<dyn Fn()>,
     ) -> Self {
-        ThumbnailQueue {
-            sender,
-            counter: Arc::new(AtomicU64::new(0)),
-            epoch,
-            scroll_trigger: ScrollTrigger::new(on_settle),
-            applied: HashSet::new(),
-            lookahead_screens,
-        }
+        context.queue(lookahead_screens, on_settle)
     }
 
     /// Request thumbnails for items in the visible viewport without one.
-    pub fn queue_visible<T, S>(&mut self, grid: &TypedGridView<T, S>, thumbnailer: &Thumbnailer)
+    pub fn queue_visible<T, S>(&mut self, grid: &TypedGridView<T, S>)
     where
         T: RelmGridItem + ThumbnailableGridItem,
         S: relm4::typed_view::RelmSelectionExt,
     {
         // One epoch per queue run: a newer run (view switch, scroll settle)
         // supersedes the previous run's pending and staged requests.
-        self.epoch.fetch_add(1, AtomicOrdering::Relaxed);
-        queue_visible_thumbnails(
-            grid,
-            thumbnailer,
-            &self.sender,
-            &self.counter,
-            &self.epoch,
-            self.lookahead_screens,
-            &mut self.scroll_trigger,
+        self.context.bump_epoch();
+
+        if grid.is_empty() {
+            return;
+        }
+        let Some(vadj) = grid.view.vadjustment() else {
+            return;
+        };
+        let viewport_start = vadj.value();
+        let viewport_height = vadj.page_size();
+        if viewport_height <= 0.0 {
+            // Viewport not allocated yet.
+            return;
+        }
+        // Use the filtered view's geometry: the unfiltered model holds items
+        // hidden by the album's filter (e.g. pictures while the Video view is
+        // active), and the scroll adjustment measures only visible items.
+        let Some(model) = grid.view.model() else {
+            return;
+        };
+        let len = relm4::gtk::prelude::ListModelExt::n_items(&model) as usize;
+        if len == 0 {
+            return;
+        }
+
+        self.scroll_trigger
+            .mark_run(viewport_start, viewport_height);
+
+        // Average scroll extent consumed by one item (accounts for multiple
+        // tiles per row and GTK's spacing). No clamping: the average is what
+        // keeps the window aligned with what's actually on screen.
+        let upper = vadj.upper();
+        let step = (upper / len as f64).max(1.0);
+        let first_index = (viewport_start / step).floor() as usize;
+        // Scan ahead below the viewport so scrolling doesn't outrun
+        // generation. Albums with taller or more variable tiles pass a larger
+        // value.
+        let last_index = (((viewport_start + viewport_height * (1.0 + self.lookahead_screens))
+            / step)
+            .ceil() as usize)
+            .clamp(first_index + 1, len);
+        // The proportional estimate overshoots at the bottom of the grid (the
+        // adjustment's upper bound includes trailing space past the last
+        // tile), which collapses the window onto the final items. Anchor it so
+        // at least one screen of items is always covered.
+        let screen_items = (viewport_height / step).ceil() as usize;
+        let first_index = first_index.min(len.saturating_sub(screen_items));
+        let last_index = last_index.clamp(first_index + 1, len);
+        trace!(
+            "queue_visible: start={} height={} upper={} step={} indexes=({}, {}) len={}",
+            viewport_start, viewport_height, upper, step, first_index, last_index, len
         );
+
+        // Viewport center as a fractional item index, for distance-based
+        // prioritization in the background task.
+        let center = (viewport_start + viewport_height / 2.0) / step;
+
+        // Index window is derived from the scroll adjustment, which measures
+        // only visible (filtered) items, so look items up in the filtered
+        // model: the unfiltered model holds items hidden by the album's filter
+        // (e.g. pictures while the Video view is active).
+        for index in first_index..last_index {
+            let Some(item) = grid.get_visible(index as u32) else {
+                continue;
+            };
+            let borrowed = item.borrow();
+            if self.context.thumbnailer.is_failed(borrowed.host_path()) {
+                // Fail marker exists; generation gave up on this file.
+                continue;
+            }
+            // Grid-sized thumbnail or larger (scaled down on display). Lazy
+            // generation for photos writes Large; videos write Large too.
+            let has_thumbnail = self
+                .context
+                .thumbnailer
+                .nearest_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Large)
+                .is_some();
+            if has_thumbnail {
+                continue;
+            }
+            let visual_id = borrowed.visual_id().clone();
+            drop(borrowed);
+            let priority = self.context.priority();
+            self.context.send_generate(
+                visual_id,
+                Ranking {
+                    priority,
+                    center,
+                    index,
+                    len,
+                },
+            );
+        }
     }
 
     /// Called on every scroll tick: queue immediately when the viewport has
@@ -413,114 +549,4 @@ impl ThumbnailQueue {
     {
         apply_thumbnail_state(grid, st, &mut self.applied);
     }
-}
-
-/// Queue `Generate` requests for items in the viewport without thumbnails.
-/// The visible window is estimated proportionally from the scrolled
-/// window's adjustment extent, which accounts for multiple tiles per row and
-/// GTK's row/column spacing (tile arithmetic from a nominal edge length
-/// diverges badly from real scroll extents).
-pub fn queue_visible_thumbnails<T, S>(
-    grid: &TypedGridView<T, S>,
-    thumbnailer: &Thumbnailer,
-    sender: &relm4::Sender<LazyThumbnailTaskInput>,
-    counter: &AtomicU64,
-    epoch: &AtomicU64,
-    lookahead_screens: f64,
-    trigger: &mut ScrollTrigger,
-) -> bool
-where
-    T: RelmGridItem + ThumbnailableGridItem,
-    S: relm4::typed_view::RelmSelectionExt,
-{
-    if grid.is_empty() {
-        return false;
-    }
-
-    let Some(vadj) = grid.view.vadjustment() else {
-        return false;
-    };
-    let viewport_start = vadj.value();
-    let viewport_height = vadj.page_size();
-    if viewport_height <= 0.0 {
-        // Viewport not allocated yet.
-        return false;
-    }
-
-    // Use the filtered view's geometry: the unfiltered model holds items
-    // hidden by the album's filter (e.g. pictures while the Video view is
-    // active), and the scroll adjustment measures only visible items.
-    let Some(model) = grid.view.model() else {
-        return false;
-    };
-    let len = relm4::gtk::prelude::ListModelExt::n_items(&model) as usize;
-    if len == 0 {
-        return false;
-    }
-
-    trigger.mark_run(viewport_start, viewport_height);
-
-    // Average scroll extent consumed by one item (accounts for multiple
-    // tiles per row and GTK's spacing). No clamping: the average is what
-    // keeps the window aligned with what's actually on screen.
-    let upper = vadj.upper();
-    let step = (upper / len as f64).max(1.0);
-    let first_index = (viewport_start / step).floor() as usize;
-    // Scan ahead below the viewport so scrolling doesn't outrun generation.
-    // Albums with taller or more variable tiles pass a larger value.
-    let last_index =
-        (((viewport_start + viewport_height * (1.0 + lookahead_screens)) / step).ceil() as usize)
-            .clamp(first_index + 1, len);
-    // The proportional estimate overshoots at the bottom of the grid (the
-    // adjustment's upper bound includes trailing space past the last tile),
-    // which collapses the window onto the final items. Anchor it so at least
-    // one screen of items is always covered.
-    let screen_items = (viewport_height / step).ceil() as usize;
-    let first_index = first_index.min(len.saturating_sub(screen_items));
-    let last_index = last_index.clamp(first_index + 1, len);
-    trace!(
-        "queue_visible_thumbnails: start={} height={} upper={} step={} indexes=({}, {}) len={}",
-        viewport_start, viewport_height, upper, step, first_index, last_index, len
-    );
-
-    // Viewport center as a fractional item index, for distance-based
-    // prioritization in the background task.
-    let center = (viewport_start + viewport_height / 2.0) / step;
-
-    // Index window is derived from the scroll adjustment, which measures
-    // only visible (filtered) items, so look items up in the filtered model:
-    // the unfiltered model holds items hidden by the album's filter (e.g.
-    // pictures while the Video view is active).
-    for index in first_index..last_index {
-        let Some(item) = grid.get_visible(index as u32) else {
-            continue;
-        };
-        let borrowed = item.borrow();
-        if thumbnailer.is_failed(borrowed.host_path()) {
-            // Fail marker exists; generation gave up on this file.
-            continue;
-        }
-        // Grid-sized thumbnail or larger (scaled down on display). Lazy
-        // generation for photos writes Large; videos write Large too.
-        let has_thumbnail = thumbnailer
-            .nearest_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Large)
-            .is_some();
-        if has_thumbnail {
-            continue;
-        }
-        let visual_id = borrowed.visual_id().clone();
-        drop(borrowed);
-        let priority = counter.fetch_add(1, AtomicOrdering::Relaxed);
-        let _ = sender.send(LazyThumbnailTaskInput::Generate(
-            visual_id,
-            epoch.load(AtomicOrdering::Relaxed),
-            Ranking {
-                priority,
-                center,
-                index,
-                len,
-            },
-        ));
-    }
-    true
 }

@@ -20,6 +20,7 @@ use crate::app::components::albums::{
     album::{Album, AlbumInput, AlbumOutput},
     album_filter::AlbumFilter,
     album_sort::AlbumSort,
+    thumbnail_grid,
 };
 
 use crate::fl;
@@ -27,11 +28,8 @@ use crate::fl;
 use fotema_core::PictureId;
 use fotema_core::VisualId;
 use fotema_core::people;
-use fotema_core::thumbnailify::Thumbnailer;
 
 use tracing::{error, info};
-
-use std::rc::Rc;
 
 const NARROW_EDGE_LENGTH: i32 = 50;
 const WIDE_EDGE_LENGTH: i32 = 200;
@@ -111,9 +109,7 @@ impl SimpleComponent for PersonAlbum {
         SharedState,
         people::Repository,
         ActiveView,
-        Rc<Thumbnailer>,
-        relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
-        std::sync::Arc<std::sync::atomic::AtomicU64>,
+        thumbnail_grid::ThumbnailContext,
     );
     type Input = PersonAlbumInput;
     type Output = PersonAlbumOutput;
@@ -158,7 +154,7 @@ impl SimpleComponent for PersonAlbum {
     }
 
     fn init(
-        (state, repo, active_view, thumbnailer, lazy_thumbnail_sender, epoch): Self::Init,
+        (state, repo, active_view, thumb_ctx): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -173,9 +169,7 @@ impl SimpleComponent for PersonAlbum {
                 active_view.clone(),
                 ViewName::Person,
                 AlbumFilter::None,
-                thumbnailer,
-                lazy_thumbnail_sender,
-                epoch,
+                thumb_ctx.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => PersonAlbumInput::Selected(id),

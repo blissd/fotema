@@ -18,11 +18,11 @@ use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
-use crate::app::background::lazy_thumbnail_task::{LazyThumbnailTaskInput, Ranking};
+use crate::app::background::lazy_thumbnail_task::Ranking;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
-use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
+use fotema_core::thumbnailify::ThumbnailSize;
 use fotema_core::{Visual, VisualId};
 
 use h3o;
@@ -36,7 +36,6 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use relm4::gtk::glib;
@@ -114,16 +113,7 @@ pub struct PlacesAlbum {
     centre_cell: h3o::CellIndex,
 
     need_refresh: bool,
-    thumbnailer: Rc<Thumbnailer>,
-
-    /// Sender for requesting lazy thumbnail generation.
-    lazy_thumbnail_sender: relm4::Sender<LazyThumbnailTaskInput>,
-
-    /// Monotonic counter for assigning priority to lazy thumbnail requests.
-    lazy_counter: AtomicU64,
-
-    /// Shared generation counter over queue runs; see `LazyThumbnailTaskInput::Generate`.
-    epoch: Arc<AtomicU64>,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
 
     /// Visuals of pins currently on the map, nearest cell first (queue order).
     displayed: Vec<Arc<Visual>>,
@@ -142,13 +132,7 @@ pub struct PlacesAlbum {
 
 #[relm4::component(pub)]
 impl SimpleComponent for PlacesAlbum {
-    type Init = (
-        SharedState,
-        ActiveView,
-        Rc<Thumbnailer>,
-        relm4::Sender<LazyThumbnailTaskInput>,
-        std::sync::Arc<std::sync::atomic::AtomicU64>,
-    );
+    type Init = (SharedState, ActiveView, thumbnail_grid::ThumbnailContext);
     type Input = PlacesAlbumInput;
     type Output = PlacesAlbumOutput;
 
@@ -163,7 +147,7 @@ impl SimpleComponent for PlacesAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer, lazy_thumbnail_sender, epoch): Self::Init,
+        (state, active_view, thumb_ctx): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -230,10 +214,7 @@ impl SimpleComponent for PlacesAlbum {
                 .expect("0/0 is a valid lat/lng")
                 .to_cell(h3o::Resolution::Zero),
 
-            thumbnailer,
-            lazy_thumbnail_sender,
-            lazy_counter: AtomicU64::new(0),
-            epoch,
+            thumb_ctx: thumb_ctx.clone(),
             displayed: Vec::new(),
             pins: HashMap::new(),
             applied_thumbnails: HashSet::new(),
@@ -492,33 +473,31 @@ impl PlacesAlbum {
         }
         // One epoch per queue run: the map re-queues on movement/debounce, and
         // each run supersedes the previous one's pending requests.
-        let epoch = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
+        let _epoch = self.thumb_ctx.bump_epoch();
         for (rank, visual) in self.displayed.iter().enumerate() {
-            if self.thumbnailer.is_failed(visual.host_path()) {
+            if self.thumb_ctx.thumbnailer.is_failed(visual.host_path()) {
                 // Fail marker exists; generation gave up on this file.
                 continue;
             }
             // Pin display uses Normal size (or a larger file scaled down).
             let has_thumbnail = self
+                .thumb_ctx
                 .thumbnailer
                 .nearest_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal)
                 .is_some();
             if has_thumbnail {
                 continue;
             }
-            let priority = self.lazy_counter.fetch_add(1, Ordering::Relaxed);
-            let _ = self
-                .lazy_thumbnail_sender
-                .send(LazyThumbnailTaskInput::Generate(
-                    visual.visual_id.clone(),
-                    epoch,
-                    Ranking {
-                        priority,
-                        center: 0.0,
-                        index: rank,
-                        len,
-                    },
-                ));
+            let priority = self.thumb_ctx.priority();
+            self.thumb_ctx.send_generate(
+                visual.visual_id.clone(),
+                Ranking {
+                    priority,
+                    center: 0.0,
+                    index: rank,
+                    len,
+                },
+            );
         }
     }
 
@@ -526,11 +505,12 @@ impl PlacesAlbum {
     /// placeholder if a fail marker exists, or a neutral placeholder if no
     /// thumbnail file exists.
     fn paint_pin_thumbnail(&self, picture: &gtk::Picture, visual: &Visual) {
-        if self.thumbnailer.is_failed(visual.host_path()) {
+        if self.thumb_ctx.thumbnailer.is_failed(visual.host_path()) {
             thumbnail_grid::paint_icon(picture, "item-missing-symbolic");
             return;
         }
         let thumbnail_path = self
+            .thumb_ctx
             .thumbnailer
             .nearest_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal);
         if let Some(thumbnail_path) = thumbnail_path {

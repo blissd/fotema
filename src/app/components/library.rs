@@ -6,7 +6,6 @@ use fotema_core::{VisualId, YearMonth};
 
 use relm4::adw;
 use relm4::*;
-use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
 use strum::AsRefStr;
@@ -23,8 +22,6 @@ use super::albums::album_filter::AlbumFilter;
 use super::albums::album_sort::AlbumSort;
 use super::albums::months_album::{MonthsAlbum, MonthsAlbumInput, MonthsAlbumOutput};
 use super::albums::years_album::{YearsAlbum, YearsAlbumInput, YearsAlbumOutput};
-
-use fotema_core::thumbnailify::Thumbnailer;
 
 use tracing::error;
 
@@ -79,9 +76,7 @@ impl SimpleComponent for Library {
         SharedState,
         ActiveView,
         Arc<adaptive::LayoutState>,
-        Rc<Thumbnailer>,
-        relm4::Sender<crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput>,
-        std::sync::Arc<std::sync::atomic::AtomicU64>,
+        crate::app::components::albums::thumbnail_grid::ThumbnailContext,
         crate::app::ThumbnailSharedState,
     );
     type Input = LibraryInput;
@@ -97,15 +92,7 @@ impl SimpleComponent for Library {
     }
 
     fn init(
-        (
-            state,
-            active_view,
-            layout_state,
-            thumbnailer,
-            lazy_thumbnail_sender,
-            lazy_thumbnail_epoch,
-            thumbnail_state,
-        ): Self::Init,
+        (state, active_view, layout_state, thumb_ctx, thumbnail_state): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -115,9 +102,7 @@ impl SimpleComponent for Library {
                 active_view.clone(),
                 ViewName::All,
                 AlbumFilter::All,
-                thumbnailer.clone(),
-                lazy_thumbnail_sender.clone(),
-                lazy_thumbnail_epoch.clone(),
+                thumb_ctx.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => LibraryInput::View(id),
@@ -131,13 +116,7 @@ impl SimpleComponent for Library {
         });
 
         let months_album = MonthsAlbum::builder()
-            .launch((
-                state.clone(),
-                active_view.clone(),
-                thumbnailer.clone(),
-                lazy_thumbnail_sender.clone(),
-                lazy_thumbnail_epoch.clone(),
-            ))
+            .launch((state.clone(), active_view.clone(), thumb_ctx.clone()))
             .forward(sender.input_sender(), |msg| match msg {
                 MonthsAlbumOutput::MonthSelected(ym) => LibraryInput::GoToMonth(ym),
             });
@@ -151,13 +130,7 @@ impl SimpleComponent for Library {
         });
 
         let years_album = YearsAlbum::builder()
-            .launch((
-                state.clone(),
-                active_view.clone(),
-                thumbnailer.clone(),
-                lazy_thumbnail_sender.clone(),
-                lazy_thumbnail_epoch.clone(),
-            ))
+            .launch((state.clone(), active_view.clone(), thumb_ctx.clone()))
             .forward(sender.input_sender(), |msg| match msg {
                 YearsAlbumOutput::YearSelected(year) => LibraryInput::GoToYear(year),
             });

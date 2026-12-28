@@ -30,7 +30,6 @@ use crate::app::ActiveView;
 use crate::app::AlbumSort;
 use crate::app::SharedState;
 use crate::app::ViewName;
-use crate::app::background::lazy_thumbnail_task::LazyThumbnailTaskInput;
 use crate::app::components::albums::thumbnail_grid;
 
 const NARROW_EDGE_LENGTH: i32 = 170;
@@ -184,7 +183,7 @@ pub struct YearsAlbum {
     photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
     sort: AlbumSort,
-    thumbnailer: Rc<Thumbnailer>,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
 
     /// Decides when a scroll position warrants a queue run: on settle or
     /// after moving at least half a screen. Also tracks the priority counter
@@ -194,13 +193,7 @@ pub struct YearsAlbum {
 
 #[relm4::component(pub)]
 impl SimpleComponent for YearsAlbum {
-    type Init = (
-        SharedState,
-        ActiveView,
-        Rc<Thumbnailer>,
-        relm4::Sender<LazyThumbnailTaskInput>,
-        std::sync::Arc<std::sync::atomic::AtomicU64>,
-    );
+    type Init = (SharedState, ActiveView, thumbnail_grid::ThumbnailContext);
     type Input = YearsAlbumInput;
     type Output = YearsAlbumOutput;
 
@@ -238,7 +231,7 @@ impl SimpleComponent for YearsAlbum {
     }
 
     fn init(
-        (state, active_view, thumbnailer, lazy_sender, epoch): Self::Init,
+        (state, active_view, thumb_ctx): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -250,10 +243,9 @@ impl SimpleComponent for YearsAlbum {
             photo_grid,
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
             sort: AlbumSort::default(),
-            thumbnailer,
-            thumbnails: thumbnail_grid::ThumbnailQueue::new(
-                lazy_sender,
-                epoch,
+            thumb_ctx: thumb_ctx.clone(),
+            thumbnails: thumbnail_grid::ThumbnailQueue::from_context(
+                &thumb_ctx,
                 1.5,
                 std::rc::Rc::new({
                     let sender = sender.clone();
@@ -275,8 +267,7 @@ impl SimpleComponent for YearsAlbum {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
-                self.thumbnails
-                    .queue_visible(&self.photo_grid, &self.thumbnailer);
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             YearsAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Year {
@@ -307,8 +298,7 @@ impl SimpleComponent for YearsAlbum {
                 }
             }
             YearsAlbumInput::QueueLazyThumbnails => {
-                self.thumbnails
-                    .queue_visible(&self.photo_grid, &self.thumbnailer);
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             YearsAlbumInput::ScrollOffset(offset) => {
                 // Queue only when scrolling settles or the viewport has moved
@@ -316,8 +306,7 @@ impl SimpleComponent for YearsAlbum {
                 if let Some(vadj) = self.photo_grid.view.vadjustment()
                     && self.thumbnails.on_scroll(vadj.value(), vadj.page_size())
                 {
-                    self.thumbnails
-                        .queue_visible(&self.photo_grid, &self.thumbnailer);
+                    self.thumbnails.queue_visible(&self.photo_grid);
                 }
                 let _ = offset;
             }
@@ -337,7 +326,7 @@ impl YearsAlbum {
                 .map(|visual| PhotoGridItem {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
-                    thumbnailer: self.thumbnailer.clone(),
+                    thumbnailer: self.thumb_ctx.thumbnailer.clone(),
                     thumb: thumbnail_grid::ThumbnailBound::new(),
                 })
                 .collect::<Vec<PhotoGridItem>>()
