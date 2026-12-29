@@ -113,5 +113,5 @@ your contribution is licensed to everyone under that licence. Most
 jurisdictions require a human author for copyright, so purely
 machine-generated output sits in a grey zone that makes it harder for the
 project to defend its licence. Disclosure keeps that grey area visible, and
-evidence of real review — knowing what you changed — is the practical
+evidence of real review — knowing how the code came about — is the practical
 defence against AI output that accidentally copied someone else's code.
