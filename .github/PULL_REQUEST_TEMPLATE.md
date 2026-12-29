@@ -28,13 +28,15 @@ Fixes #
 
 ## Licensing*
 
-<!-- The code of this project is distributed under GPL-3.0-or-later. Your code
-     contribution is licensed to the project and its recipients under the same
-     licence unless you have a separate signed agreement with the maintainers.
-     Non-code assets follow the licence stated in each file's header. -->
+<!-- By submitting this PR you agree that your code is licensed to everyone
+     under GPL-3.0-or-later, same as the rest of Fotema's code. -->
 
-- [ ] My contribution is my own original work (or work of my employer, who has authorised its release under [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html))
+- [ ] I hold the rights needed to license this contribution under GPL-3.0-or-later (whether as author or through employer permission)
 - [ ] Any code adapted from another source is GPL-3.0-compatible and its origin and licence are clearly identified (file header / comment / linked upstream commit)
+- [ ] I have read and understood every line of this contribution before committing it, including any AI-generated lines, and can direct and substantively shape it further
+- [ ] I know of no copied code in this contribution — it does not appear to
+      reproduce material from any specific project, and carries no licence
+      headers or attributions I didn't supply
 
 ## AI Disclosure*
 
@@ -54,9 +56,9 @@ Fixes #
 **Scope of AI assistance:**
 
 - [ ] Boilerplate / scaffolding or individual completions accepted during normal editing
-- [ ] Substantial portions of the implementation generated from prompts
+- [ ] Substantial portions of the implementation generated from prompts — complete the questions below
 
-**How did you and the AI arrive at this code?** *(required when "Substantial portions" is ticked)*
+**How did you and the AI arrive at this code?**
 
 <!-- Briefly describe how the work happened — e.g. what you prompted for,
      suggestions you rejected or reworked mid-stream, places you rewrote by
@@ -65,18 +67,6 @@ Fixes #
      understands and stands behind every line, not a log of keystrokes.
      If all output was accepted largely unchanged, say so plainly — and
      expect reviewers to scrutinise those hunks accordingly. -->
-
-**Human authorship and licence attestation for AI-assisted code:**
-
-<!-- Because this is a GPL-3.0 project, please confirm the following.
-     Purely machine-generated output may not attract copyright protection,
-     so the GPL grant rests on the human creative contribution and on the
-     author's attestation below. -->
-
-- [ ] I have read and understood every AI-generated line before committing it, and can direct and substantively shape it further
-- [ ] I know of no copied code in the AI output — it does not appear to
-      reproduce material from any specific project, and carries no licence
-      headers or attributions I didn't supply
 
 **Notes for reviewers:**
 
