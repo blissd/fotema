@@ -21,7 +21,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: "Check DCO sign-off on every commit"
+        if: github.actor != 'dependabot[bot]'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          rc=0
+          for c in $(git rev-list --no-merges origin/"$BASE_REF".."$HEAD_SHA"); do
+            msg=$(mktemp /tmp/dco-msg-XXXXXX)
+            git log -1 --format=%B "$c" > "$msg"
+            if ! .prek-hooks/check-dco "$msg"; then
+              echo "::error::Commit $c is missing a Signed-off-by trailer (DCO)."
+              echo "Sign off with 'git commit -s', or amend with 'git commit --amend --no-edit -s'."
+              rc=1
+            fi
+            rm -f "$msg"
+          done
+          exit $rc
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: "Cache prek"
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

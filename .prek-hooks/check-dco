@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: © 2026 David Bliss
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# commit-msg hook: require a Signed-off-by trailer (DCO).
+# See https://developercertificate.org/
+
+msg="$1"
+
+if ! grep -q '^Signed-off-by: .\+ <.\+>$' "$msg"; then
+    echo "Missing 'Signed-off-by:' trailer (DCO)." >&2
+    echo "Sign off with 'git commit -s', or amend with 'git commit --amend --no-edit -s'." >&2
+    exit 1
+fi
