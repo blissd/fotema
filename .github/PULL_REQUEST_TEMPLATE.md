@@ -42,9 +42,10 @@ Fixes #
 <!-- Complete this section honestly. AI here means any generative AI tool
      (Copilot, ChatGPT, Claude, Cursor, Gemini, etc.). Nothing below is
      intended to penalise AI use — we just want transparency and confidence
-     that a human stands behind the code and its GPL licensing. See the AI
-     contribution policy in CONTRIBUTING.md. Delete whichever lines don't
-     apply. -->
+     that a human stands behind the code and its GPL licensing. Using AI to
+     explain an error or look something up does not need disclosing;
+     generated code does. See the AI contribution policy in
+     CONTRIBUTING.md. Delete whichever lines don't apply. -->
 
 **Was AI used in producing this PR?**
 
@@ -69,12 +70,13 @@ Fixes #
      how you spotted and fixed it. The goal is confidence that a human
      understands and stands behind every line, not a log of keystrokes.
      If all output was accepted largely unchanged, say so plainly — and
-     expect reviewers to scrutinise those hunks accordingly. -->
+     expect reviewers to scrutinise those hunks accordingly.
+     Reviewers will check your flagged hunks against this account. -->
 
 **Notes for reviewers:**
 
 <!-- Flag specific files or hunks where AI output is significant, e.g.
-     "src/db/migrations/0042.rs was generated then hand-edited". Reviewers
-     are encouraged to look at flagged areas especially closely. -->
+     "src/db/migrations/0042.rs was generated then hand-edited". Flagged
+     hunks are read line-by-line and checked against the account above. -->
 
 ---

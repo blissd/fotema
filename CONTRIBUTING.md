@@ -76,16 +76,21 @@ git push --force-with-lease
 Note that amending rewrites history, hence `--force-with-lease`. Only rewrite
 your own commits.
 
+If you used generative AI on this contribution, also read the AI
+contribution policy below: the sign-off covers your right to submit
+the code, and the policy covers how it was made.
+
 ## AI contribution policy
 
 AI assistance is permitted, but must be disclosed in the pull request
-template: what it was used for, and — importantly — how you and the AI
-arrived at the final code. Reviewers expect concrete evidence that you
-engaged with and understand the code — rejections, reworks, and design
-decisions, not just a final result. Rubber-stamping AI output is not
-acceptable. This disclosure works on trust: nothing in CI can detect
-undisclosed AI use, so review the code as if the maintainers will read every
-line, and disclose generously.
+template: what it was used for, and how you and the AI arrived at the
+final code. Reviewers expect concrete evidence that you engaged with and
+understand the code: rejections, reworks, and design decisions, not just
+a final result. Rubber-stamping AI output is not acceptable. A pull
+request with an incomplete AI Disclosure section will not be reviewed
+until it is completed. This disclosure works on trust: nothing in CI can
+detect undisclosed AI use, so review the code as if the maintainers will
+read every line, and disclose generously.
 
 It is your name on the commit, so it is your responsibility: the code you
 submit must be something you are entitled to share under GPL-3.0-or-later,
@@ -97,7 +102,7 @@ Watch for signs that AI output reproduces existing code rather than composing
 something new: the tool names a project or package it "found" the code in;
 it emits a licence header, copyright notice, or attribution you didn't supply;
 or the code is in a style, idiom, or language unlike anything you asked
-for. If you see any of these, don't submit that output as-is — identify the
+for. If you see any of these, don't submit that output as-is: identify the
 upstream source and check its licence is GPL-3.0-compatible, or rewrite the
 code yourself. When in doubt, say so in the pull request description rather
 than guessing.
@@ -113,5 +118,8 @@ your contribution is licensed to everyone under that licence. Most
 jurisdictions require a human author for copyright, so purely
 machine-generated output sits in a grey zone that makes it harder for the
 project to defend its licence. Disclosure keeps that grey area visible, and
-evidence of real review — knowing how the code came about — is the practical
+evidence of real review, knowing how the code came about, is the practical
 defence against AI output that accidentally copied someone else's code.
+
+Unlike the DCO, CI cannot verify this disclosure. It relies on the author's
+honesty, which is why the attestation and the reviewer narrative matter.
