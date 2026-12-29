@@ -29,7 +29,7 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           rc=0
-          for c in $(git rev-list --no-merges origin/$BASE_REF..$HEAD_SHA); do
+          for c in $(git rev-list --no-merges origin/"$BASE_REF".."$HEAD_SHA"); do
             msg=$(mktemp /tmp/dco-msg-XXXXXX)
             git log -1 --format=%B "$c" > "$msg"
             if ! .prek-hooks/check-dco "$msg"; then
