@@ -14,5 +14,12 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Check out pull request commits
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
       - name: Require Signed-off-by on all commits
-        uses: dcoapp/app@113757536857a840e6b607a35547d7c696dfd1dd # v1.0.0
+        uses: christophebedard/dco-check@ce494b79603fa6a2d61ce759a6fe051a67219c1c # 0.6.0
+        with:
+          args: '--default-branch main'
