@@ -302,12 +302,11 @@ impl Worker for LazyThumbnailTask {
                     let runner = runner.clone();
                     let rx = work_rx.clone();
                     let queue_tx = work_tx.clone();
-                    let completion_tx = completion_tx.clone();
                     thread::Builder::new()
                         .name("lazy_thumbnail".to_owned())
                         .spawn(move || {
                             lower_priority();
-                            runner.run(rx, queue_tx, completion_tx);
+                            runner.run(rx, queue_tx);
                         })
                         .expect("Failed to spawn lazy thumbnail runner");
                 }
@@ -522,7 +521,6 @@ impl Runner {
         &self,
         rx: crossbeam_channel::Receiver<Request>,
         queue_tx: crossbeam_channel::Sender<Request>,
-        _completion_tx: crossbeam_channel::Sender<()>,
     ) {
         info!("Lazy thumbnail runner started");
         while let Ok(request) = rx.recv() {
