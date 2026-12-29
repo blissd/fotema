@@ -262,7 +262,7 @@ impl SimpleComponent for PlacesAlbum {
                 self.update_on_move(&sender);
             }
             PlacesAlbumInput::ThumbnailStateChanged(st) => {
-                for id in thumbnail_grid::newly_applied(&st, &mut self.applied_thumbnails) {
+                for id in st.newly_applied(&mut self.applied_thumbnails) {
                     let Some(picture) = self.pins.get(id) else {
                         continue;
                     };

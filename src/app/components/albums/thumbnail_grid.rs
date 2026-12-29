@@ -106,21 +106,6 @@ impl ThumbnailBound {
     }
 }
 
-/// Ids in `st` (ready or failed) that `applied` has not seen before; each is
-/// marked as applied so a thumbnail triggers a repaint once rather than on
-/// every later state change (which would re-decode every ready thumbnail on
-/// the main thread).
-pub fn newly_applied<'a>(
-    st: &'a ThumbnailState,
-    applied: &mut HashSet<VisualId>,
-) -> Vec<&'a VisualId> {
-    st.ready
-        .iter()
-        .chain(st.failed.iter())
-        .filter(|id| applied.insert((*id).clone()))
-        .collect()
-}
-
 /// Bump `thumbnail_version` on every grid item whose thumbnail has become ready
 /// or has definitively failed (fail marker written to the thumbnails cache)
 /// since the last call. `applied` remembers ids already handled, so each
@@ -139,12 +124,12 @@ where
     T: RelmGridItem + ThumbnailableGridItem,
     S: relm4::typed_view::RelmSelectionExt,
 {
-    if st.ready.is_empty() && st.failed.is_empty() {
+    if st.is_empty() {
         return 0;
     }
 
     let mut updated = 0;
-    for id in newly_applied(st, applied) {
+    for id in st.newly_applied(applied) {
         // find() searches the unfiltered store and returns a store index, so
         // use get() with it (get_visible would index the filtered model with
         // a store position). The item's binding is the same in either model.
