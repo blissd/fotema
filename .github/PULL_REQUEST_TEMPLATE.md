@@ -33,7 +33,6 @@ Fixes #
 
 - [ ] I hold the rights needed to license this contribution under GPL-3.0-or-later (whether as author or through employer permission)
 - [ ] Any code adapted from another source is GPL-3.0-compatible and its origin and licence are clearly identified (file header / comment / linked upstream commit)
-- [ ] I have read and understood every line of this contribution before committing it, including any AI-generated lines, and can direct and substantively shape it further
 - [ ] I know of no copied code in this contribution — it does not appear to
       reproduce material from any specific project, and carries no licence
       headers or attributions I didn't supply
@@ -52,6 +51,10 @@ Fixes #
 - [ ] No — this code was written without generative AI assistance (skip the
       rest of this section)
 - [ ] Yes — AI-assisted (see below)
+
+<!-- For any AI-assisted PR, however small, please confirm: -->
+
+- [ ] I have read and understood every AI-generated line before committing it, and can direct and substantively shape it further
 
 **Scope of AI assistance:**
 
