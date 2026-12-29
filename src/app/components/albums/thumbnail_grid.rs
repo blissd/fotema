@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: © 2024 David Bliss
+// SPDX-FileCopyrightText: © 2026 David Bliss
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
