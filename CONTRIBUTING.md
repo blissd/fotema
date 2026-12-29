@@ -81,12 +81,15 @@ AI assistance is permitted, but must be disclosed in the pull request
 template: what it was used for, and — importantly — what changed when you
 reviewed the AI-generated code. Reviewers expect a concrete account of your
 corrections, rewrites, or deletions; rubber-stamping AI output is not
-acceptable.
+acceptable. This disclosure works on trust: nothing in CI can detect
+undisclosed AI use, so review the code as if the maintainers will read every
+line, and disclose generously.
 
-You, the human contributor, are the sole licence-grantor. You take full
-responsibility that contributions are original or correctly licensed under
-GPL-3.0-or-later. Treat AI tools like a search engine: convenient and
-fallible, and incapable of granting you any rights.
+It is your name on the commit, so it is your responsibility: the code you
+submit must be something you are entitled to share under GPL-3.0-or-later,
+whether you wrote it yourself or got help from a tool or another person. AI
+tools can help you write code, but they can't give you permission to publish
+it.
 
 Watch for signs that AI output reproduces existing code rather than composing
 something new: the tool names a project or package it "found" the code in;
@@ -103,10 +106,10 @@ translations, boilerplate) may be declined at maintainer discretion.
 
 ### Why we ask
 
-Fotema's code is licensed GPL-3.0-or-later. Contributors grant that licence
-and assert they have the right to do so (GPL-3.0 §7 and §9). Most
-jurisdictions require a human author for copyright, so purely machine-generated
-output sits in a grey zone that weakens the project's ability to enforce its
-licence. Disclosure keeps that grey area visible, and review evidence — knowing
-what you changed — is the practical defence against licence-poisoned output
-from models trained on incompatible code.
+The code of Fotema is GPL-3.0-or-later, and by contributing you agree that
+your contribution is licensed to everyone under that licence. Most
+jurisdictions require a human author for copyright, so purely
+machine-generated output sits in a grey zone that makes it harder for the
+project to defend its licence. Disclosure keeps that grey area visible, and
+evidence of real review — knowing what you changed — is the practical
+defence against AI output that accidentally copied someone else's code.
