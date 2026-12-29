@@ -280,13 +280,20 @@ impl ScrollTrigger {
     /// Called on every scroll tick. Re-arms the settle timer and returns
     /// `true` when the viewport has moved far enough to queue immediately.
     pub fn on_scroll(&mut self, value: f64, page: f64) -> bool {
+        let queue_now = self.should_queue(value, page);
+        self.arm_settle();
+        queue_now
+    }
+
+    /// Pure decision: has the viewport moved far enough since the last queue
+    /// run to warrant queueing now, or must the caller wait for settling?
+    fn should_queue(&self, value: f64, page: f64) -> bool {
         let center = value + page / 2.0;
         let moved = if self.last_center.is_nan() {
             f64::INFINITY // first ever scroll position always queues
         } else {
             (center - self.last_center).abs()
         };
-        self.arm_settle();
         moved >= self.last_page.max(page) / 2.0
     }
 
@@ -623,6 +630,50 @@ mod tests {
         assert!((center - 5.0).abs() < 1e-12);
         let (_, _, center) = window(10.0, 10.0, 0.0);
         assert!((center - 15.0).abs() < 1e-12);
+    }
+
+    fn trigger() -> ScrollTrigger {
+        ScrollTrigger::new(Rc::new(|| {}))
+    }
+
+    #[test]
+    fn first_scroll_position_always_queues() {
+        // last_center starts at NaN: the very first observed position must
+        // queue, whatever its page size.
+        let mut t = trigger();
+        assert!(t.should_queue(0.0, 10.0));
+        assert!(t.should_queue(50.0, 10.0));
+    }
+
+    #[test]
+    fn half_screen_movement_queues() {
+        let mut t = trigger();
+        t.mark_run(0.0, 10.0); // reference: center 5, page 10
+        // Exactly half a screen: boundary is inclusive.
+        assert!(t.should_queue(5.0, 10.0));
+        assert!(t.should_queue(-5.0, 10.0));
+        // Just under half a screen: settles instead of queueing.
+        assert!(!t.should_queue(4.9, 10.0));
+    }
+
+    #[test]
+    fn growing_page_shrinks_required_movement() {
+        let mut t = trigger();
+        t.mark_run(0.0, 10.0); // center 5
+        // max(last_page, page)/2 = 9 with the larger page. Displacement from
+        // center 5 to 14 (top 5 with page 18) is 9: exactly the threshold, so
+        // queues; to 13.9 (top 4.9): 8.9, below it, so waits for settling.
+        assert!(t.should_queue(5.0, 18.0)); // center 14
+        assert!(!t.should_queue(4.9, 18.0)); // center 13.9
+    }
+
+    #[test]
+    fn mark_run_sets_reference_frame() {
+        let mut t = trigger();
+        t.mark_run(20.0, 10.0); // center 25
+        assert!(!t.should_queue(20.0, 10.0));
+        assert!(!t.should_queue(24.9, 10.0));
+        assert!(t.should_queue(30.0, 10.0));
     }
 
     #[test]
