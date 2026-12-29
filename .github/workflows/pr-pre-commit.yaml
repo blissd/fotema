@@ -24,6 +24,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: "Check DCO sign-off on every commit"
+        if: github.actor != 'dependabot[bot]'
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.sha }}
