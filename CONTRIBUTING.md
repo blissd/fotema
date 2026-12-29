@@ -37,7 +37,8 @@ expected, what happened, and how to reproduce it.
   format (`feat:`, `fix:`, `docs:`, …). This is checked by CI.
 - Run `just devel` before pushing so that local builds and pre-commit hooks
   pass.
-- New and modified files must carry REUSE/SPDX licence headers
+- New and modified files must carry [REUSE](https://reuse.software)/SPDX
+  licence headers
   (Fotema's code is licensed GPL-3.0-or-later; non-code assets may carry
   their own licences, see existing file headers). This is checked by CI.
   Do not let a tool invent licence headers: add them deliberately and
