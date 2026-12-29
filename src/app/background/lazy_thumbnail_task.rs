@@ -76,18 +76,26 @@ fn parallelism() -> usize {
         .unwrap_or(2)
 }
 
+/// Monotonically increasing counter distinguishing one album view's
+/// thumbnail work from a superseded view's. Bumped once per queue run; a
+/// request is valid only while its epoch is the latest the scheduler/runner
+/// has seen.
+pub type ThumbnailEpoch = u64;
+
+/// Order-of-arrival counter used as a recency tiebreaker in [`Ranking`].
+pub type ThumbnailPriority = u64;
+
 #[derive(Debug)]
 pub enum LazyThumbnailTaskInput {
     // Configure library base directory.
     Configure(FlatpakPathBuf),
 
     // Request a thumbnail for a visual.
-    // `epoch` is a shared, monotonically increasing generation counter over queue
-    // runs: a request is valid only while its epoch is the latest the worker has
-    // seen, so switching views discards the superseded backlog wholesale.
-    // `ranking` describes where the item sat in the viewport when queued, for
-    // distance-based ordering within an epoch.
-    Generate(VisualId, u64, Ranking),
+    // `epoch` scopes the request to a queue run; see `ThumbnailEpoch`. The
+    // worker discards the superseded backlog wholesale when a newer epoch
+    // arrives. `ranking` describes where the item sat in the viewport when
+    // queued, for distance-based ordering within an epoch.
+    Generate(VisualId, ThumbnailEpoch, Ranking),
 
     // A runner finished a generation attempt (success or failure).
     // Triggers a re-drain so fresh viewport positions are honored promptly.
@@ -99,7 +107,7 @@ pub enum LazyThumbnailTaskInput {
 #[derive(Debug, Clone)]
 pub struct Ranking {
     /// Monotonic sequence number: larger means more recently requested.
-    pub priority: u64,
+    pub priority: ThumbnailPriority,
 
     /// Viewport center item index when the request was made.
     pub center: f64,
@@ -116,7 +124,7 @@ impl Ranking {
     /// with a small recency preference for newer requests. Recency is
     /// normalized against `priority_ceiling` (the newest sequence number
     /// seen), so the term stays a tiebreaker rather than dominating.
-    fn evaluate(&self, center: f64, priority_ceiling: u64) -> f64 {
+    fn evaluate(&self, center: f64, priority_ceiling: ThumbnailPriority) -> f64 {
         let span = self.len.max(1) as f64;
         // Newer requests get a small discount; normalized against the ceiling
         // so the term stays a tiebreaker rather than dominating.
@@ -137,7 +145,7 @@ struct Request {
     /// Epoch the request was queued in; see `Generate`. The runner drops
     /// requests whose epoch is no longer current, so work already sitting
     /// in the work channel from a superseded view is skipped.
-    epoch: u64,
+    epoch: ThumbnailEpoch,
 
     ranking: Ranking,
 }
@@ -160,7 +168,7 @@ pub struct LazyThumbnailTask {
     pending: HashMap<VisualId, Request>,
 
     /// Highest epoch seen so far; see `Generate`.
-    latest_epoch: u64,
+    latest_epoch: ThumbnailEpoch,
 
     /// Mirror of `latest_epoch` shared with the runner threads, so they can
     /// skip work already staged from a superseded view.
@@ -484,7 +492,7 @@ impl Drop for InFlightGuard<'_> {
 
 /// True when a staged request was queued in an older epoch than the current
 /// one, i.e. from a view the user has left. Equal and newer epochs proceed.
-fn is_stale(request: &Request, current_epoch: u64) -> bool {
+fn is_stale(request: &Request, current_epoch: ThumbnailEpoch) -> bool {
     request.epoch < current_epoch
 }
 
@@ -697,7 +705,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    fn ranking(index: usize, priority: u64) -> Ranking {
+    fn ranking(index: usize, priority: ThumbnailPriority) -> Ranking {
         Ranking {
             priority,
             center: 10.0,

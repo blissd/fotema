@@ -16,7 +16,9 @@
 //! the set of thumbnail state ids already applied), and [`ThumbnailBound`]
 //! bundles the per-item version binding and repaint handler.
 
-use crate::app::background::lazy_thumbnail_task::{LazyThumbnailTaskInput, Ranking};
+use crate::app::background::lazy_thumbnail_task::{
+    LazyThumbnailTaskInput, Ranking, ThumbnailEpoch, ThumbnailPriority,
+};
 use crate::app::background::thumbnail_state::ThumbnailState;
 use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
 use fotema_core::visual::VisualId;
@@ -365,18 +367,18 @@ impl ThumbnailContext {
 
     /// Allocate a priority: a monotonic sequence number where larger means
     /// more recently requested.
-    pub fn priority(&self) -> u64 {
+    pub fn priority(&self) -> ThumbnailPriority {
         self.counter.fetch_add(1, AtomicOrdering::Relaxed)
     }
 
     /// Mint a new epoch for a queue run: a newer run supersedes the previous
     /// run's pending and staged requests.
-    pub fn bump_epoch(&self) -> u64 {
+    pub fn bump_epoch(&self) -> ThumbnailEpoch {
         self.epoch.fetch_add(1, AtomicOrdering::Relaxed) + 1
     }
 
     /// Current epoch without bumping it.
-    fn current_epoch(&self) -> u64 {
+    fn current_epoch(&self) -> ThumbnailEpoch {
         self.epoch.load(AtomicOrdering::Relaxed)
     }
 
@@ -491,13 +493,13 @@ impl ThumbnailQueue {
                 // Fail marker exists; generation gave up on this file.
                 continue;
             }
-            // Grid-sized thumbnail or larger (scaled down on display). Lazy
-            // generation for photos writes Large; videos write Large too.
+            // Grid display needs Large (photos and videos both write Large).
+            // Check exactly that size so a merely-displayable smaller file
+            // doesn't suppress generation.
             let has_thumbnail = self
                 .context
                 .thumbnailer
-                .nearest_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Large)
-                .is_some();
+                .has_thumbnail(&borrowed.thumbnail_hash(), ThumbnailSize::Large);
             if has_thumbnail {
                 continue;
             }
