@@ -82,7 +82,7 @@ AI assistance is permitted, but must be disclosed in the pull request
 template: what it was used for, and — importantly — how you and the AI
 arrived at the final code. Reviewers expect concrete evidence that you
 engaged with and understand the code — rejections, reworks, and design
-decisions, not just a final result; rubber-stamping AI output is not
+decisions, not just a final result. Rubber-stamping AI output is not
 acceptable. This disclosure works on trust: nothing in CI can detect
 undisclosed AI use, so review the code as if the maintainers will read every
 line, and disclose generously.
@@ -96,7 +96,7 @@ it.
 Watch for signs that AI output reproduces existing code rather than composing
 something new: the tool names a project or package it "found" the code in;
 it emits a licence header, copyright notice, or attribution you didn't supply;
-or the code is in a style, idiom, or language unlike anything you prompted
+or the code is in a style, idiom, or language unlike anything you asked
 for. If you see any of these, don't submit that output as-is — identify the
 upstream source and check its licence is GPL-3.0-compatible, or rewrite the
 code yourself. When in doubt, say so in the pull request description rather
