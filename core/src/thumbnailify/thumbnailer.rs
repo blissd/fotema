@@ -104,6 +104,15 @@ impl Thumbnailer {
         }
     }
 
+    /// Exact-size existence check: does a thumbnail of precisely `size` exist
+    /// for the given hash? Unlike [`nearest_thumbnail`] this performs no
+    /// fallback to larger or smaller sizes, so it is the right predicate for
+    /// deciding whether to *generate* a thumbnail: a merely-displayable
+    /// smaller file must not suppress generation of the size the view needs.
+    pub fn has_thumbnail(&self, hash: &str, size: ThumbnailSize) -> bool {
+        file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size).exists()
+    }
+
     pub fn generate_thumbnail(
         &self,
         path: &FlatpakPathBuf,

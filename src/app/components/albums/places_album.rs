@@ -479,12 +479,12 @@ impl PlacesAlbum {
                 // Fail marker exists; generation gave up on this file.
                 continue;
             }
-            // Pin display uses Normal size (or a larger file scaled down).
+            // Pin display needs Normal size; check exactly that size so a
+            // merely-displayable smaller file doesn't suppress generation.
             let has_thumbnail = self
                 .thumb_ctx
                 .thumbnailer
-                .nearest_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal)
-                .is_some();
+                .has_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal);
             if has_thumbnail {
                 continue;
             }
