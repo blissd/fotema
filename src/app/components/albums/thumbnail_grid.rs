@@ -560,6 +560,12 @@ fn visible_window(
     let screen_items = (height / step).ceil() as usize;
     let first_index = first_index.min(len.saturating_sub(screen_items));
     let last_index = last_index.clamp(first_index + 1, len);
+    // The viewport's top edge usually truncates a row: include one extra
+    // screen-worth of items above the window so the partially visible row is
+    // always covered despite sub-row drift in the per-item step estimate.
+    // Cheap: has_thumbnail skips anything already generated.
+    let first_index = first_index.saturating_sub(screen_items);
+    let last_index = last_index.clamp(first_index + 1, len);
     trace!(
         "visible_window: start={} height={} upper={} step={} indexes=({}, {}) len={}",
         start, height, upper, step, first_index, last_index, len
@@ -602,8 +608,21 @@ mod tests {
         // adjustment's upper bound includes trailing space; the anchor must
         // keep a full screen covered.
         let (first, last, _) = window(95.0, 5.0, 0.0);
-        assert_eq!(first, LEN - 5);
+        assert_eq!(first, LEN - 10); // anchored to one screen, then one
+        // screen above for the truncated row
         assert_eq!(last, LEN);
+    }
+
+    #[test]
+    fn bottom_covers_truncated_row_above() {
+        // Parked at the very bottom, the viewport shows the last row plus the
+        // truncated row above it; both must be inside the window.
+        let (first, last, _) = window(LEN as f64 - 5.0, 5.0, 0.0);
+        assert_eq!(last, LEN);
+        assert!(
+            first <= LEN - 10,
+            "first={first} must cover the penultimate row"
+        );
     }
 
     #[test]
