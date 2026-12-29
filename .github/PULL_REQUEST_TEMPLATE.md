@@ -56,16 +56,15 @@ Fixes #
 - [ ] Boilerplate / scaffolding or individual completions accepted during normal editing
 - [ ] Substantial portions of the implementation generated from prompts
 
-**What did you change while reviewing AI-generated code?** *(required when "Substantial portions" is ticked)*
+**How did you and the AI arrive at this code?** *(required when "Substantial portions" is ticked)*
 
-<!-- Describe the concrete edits you made to AI-generated code before
-     committing — renames for project style, removed or rewritten branches,
-     corrected API usage, replaced algorithms, deleted hallucinated
-     references, and so on. Point at the files/hunks involved. A specific
-     account here is what distinguishes real review from acceptance-as-is;
-     "reviewed and it looked fine" is not sufficient for this tier.
-     Leave blank if all output was accepted unchanged (say so, and expect
-     reviewers to scrutinise those hunks accordingly). -->
+<!-- Briefly describe how the work happened — e.g. what you prompted for,
+     suggestions you rejected or reworked mid-stream, places you rewrote by
+     hand, or design decisions you overrode. If the AI got things wrong, say
+     how you spotted and fixed it. The goal is confidence that a human
+     understands and stands behind every line, not a log of keystrokes.
+     If all output was accepted largely unchanged, say so plainly — and
+     expect reviewers to scrutinise those hunks accordingly. -->
 
 **Human authorship and licence attestation for AI-assisted code:**
 

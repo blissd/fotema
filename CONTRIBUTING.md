@@ -79,9 +79,10 @@ your own commits.
 ## AI contribution policy
 
 AI assistance is permitted, but must be disclosed in the pull request
-template: what it was used for, and — importantly — what changed when you
-reviewed the AI-generated code. Reviewers expect a concrete account of your
-corrections, rewrites, or deletions; rubber-stamping AI output is not
+template: what it was used for, and — importantly — how you and the AI
+arrived at the final code. Reviewers expect concrete evidence that you
+engaged with and understand the code — rejections, reworks, and design
+decisions, not just a final result; rubber-stamping AI output is not
 acceptable. This disclosure works on trust: nothing in CI can detect
 undisclosed AI use, so review the code as if the maintainers will read every
 line, and disclose generously.
