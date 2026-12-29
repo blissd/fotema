@@ -115,7 +115,7 @@ impl ThumbnailBound {
 /// [`bind_thumbnail_reload`]), which re-reads the thumbnail from disk.
 ///
 /// Returns the number of grid items updated.
-pub fn apply_thumbnail_state<T, S>(
+fn apply_thumbnail_state<T, S>(
     grid: &mut TypedGridView<T, S>,
     st: &ThumbnailState,
     applied: &mut HashSet<VisualId>,
@@ -147,7 +147,7 @@ where
 /// Repaint a picture widget with the item's thumbnail, a broken placeholder
 /// if a fail marker exists for the source file, or a neutral placeholder if
 /// no thumbnail file exists.
-pub fn paint_thumbnail(
+fn paint_thumbnail(
     picture: &gtk::Picture,
     thumbnailer: &Thumbnailer,
     host_path: &Path,
@@ -218,7 +218,7 @@ pub fn paint_icon(picture: &gtk::Picture, icon: &str) {
 /// Connect a repaint handler to an item's thumbnail version binding, after
 /// disconnecting the handler of the previously bound item (grid items are
 /// recycled, so `previous` carries the stale binding between `bind()` calls).
-pub fn bind_thumbnail_reload(
+fn bind_thumbnail_reload(
     version: &U64Binding,
     edge_length: &relm4::binding::I32Binding,
     previous: &mut Option<(U64Binding, gtk::glib::SignalHandlerId)>,
@@ -315,7 +315,7 @@ impl ScrollTrigger {
     }
 
     /// Record that a queue run happened at this scroll position.
-    pub fn mark_run(&mut self, value: f64, page: f64) {
+    fn mark_run(&mut self, value: f64, page: f64) {
         self.last_center = value + page / 2.0;
         self.last_page = page;
     }
@@ -382,7 +382,7 @@ impl ThumbnailContext {
     }
 
     /// Build the per-album queue state for a grid album.
-    pub fn queue(&self, lookahead_screens: f64, on_settle: Rc<dyn Fn()>) -> ThumbnailQueue {
+    fn queue(&self, lookahead_screens: f64, on_settle: Rc<dyn Fn()>) -> ThumbnailQueue {
         ThumbnailQueue {
             scroll_trigger: ScrollTrigger::new(on_settle),
             applied: HashSet::new(),
