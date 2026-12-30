@@ -589,6 +589,7 @@ impl Runner {
                     visual.visual_id,
                     self.in_flight.load(AtomicOrdering::Relaxed)
                 );
+                state::mark_done(&visual.visual_id);
                 self.thumbnail_state
                     .write()
                     .ready

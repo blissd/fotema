@@ -19,6 +19,11 @@ pub fn compute_hash(input: &str) -> String {
 }
 
 pub fn compute_hash_for_path(host_path: &Path) -> String {
-    let file_uri = super::file::get_file_uri(host_path).unwrap();
+    // Paths reaching this function originate from the library scanner, which
+    // only ever stores absolute paths, so conversion always succeeds. A
+    // failure means the database was corrupted or hand-edited: fail loudly
+    // rather than silently skipping thumbnails forever.
+    let file_uri = super::file::get_file_uri(host_path)
+        .unwrap_or_else(|e| panic!("Cannot hash non-URI-able path {host_path:?}: {e}"));
     compute_hash(&file_uri)
 }
