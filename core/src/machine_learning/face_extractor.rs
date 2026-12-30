@@ -4,7 +4,7 @@
 
 use crate::people::FaceDetectionCandidate;
 use crate::texture_utils;
-use crate::thumbnailify::{ThumbnailSize, Thumbnailer};
+use crate::thumbnailify::{ThumbnailSize, Thumbnailer, resize::crop_and_resize};
 
 use anyhow::*;
 
@@ -235,12 +235,34 @@ impl FaceExtractor {
                     y = 0.0;
                 }
 
-                // FIXME use fast_image_resize instead of image-rs
-                let thumbnail =
-                    original_image.crop_imm(x as u32, y as u32, longest as u32, longest as u32);
+                let thumbnail = match crop_and_resize(
+                    &original_image,
+                    x as u32,
+                    y as u32,
+                    longest as u32,
+                    64,
+                    crate::thumbnailify::resize::FILTER_NORMAL,
+                ) {
+                    Ok(thumbnail) => thumbnail,
+                    Err(err) => {
+                        error!("Failed to resize face thumbnail: {err}");
+                        return Face {
+                            thumbnail_path: PathBuf::new(),
+                            bounds_path: PathBuf::new(),
+                            bounds: Rect {
+                                x: f.rect.x,
+                                y: f.rect.y,
+                                width: f.rect.width,
+                                height: f.rect.height,
+                            },
+                            confidence: f.confidence,
+                            landmarks: f.landmarks,
+                            model_name,
+                        };
+                    }
+                };
 
                 // 64x64 matches size in thumbnail list in picture view
-                let thumbnail = thumbnail.thumbnail(64, 64);
                 let thumbnail_path = self
                     .thumbnail_base_path
                     .join(format!("{}_{}.png", &thumbnail_hash, index));
