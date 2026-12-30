@@ -340,6 +340,9 @@ impl FoldersAlbum {
         pictures.sort_by_key(|pic| pic.folder_name.clone());
 
         self.photo_grid.clear();
+        // Grid items are recreated below, so forget which thumbnail states the
+        // previous set already had applied: fresh items need fresh repaints.
+        self.thumbnails.reset_applied();
         self.photo_grid.extend_from_iter(pictures);
 
         // NOTE folder view is not sorted by a timestamp, so don't scroll to end.

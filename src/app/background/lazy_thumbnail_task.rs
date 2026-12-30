@@ -301,15 +301,18 @@ impl Worker for LazyThumbnailTask {
                 for _ in 0..parallelism() {
                     let runner = runner.clone();
                     let rx = work_rx.clone();
-                    let queue_tx = work_tx.clone();
                     thread::Builder::new()
                         .name("lazy_thumbnail".to_owned())
                         .spawn(move || {
                             lower_priority();
-                            runner.run(rx, queue_tx);
+                            runner.run(rx);
                         })
                         .expect("Failed to spawn lazy thumbnail runner");
                 }
+                // Dropping the scheduler's receiver here closes the receiving
+                // side once the runner threads finish their current jobs: on
+                // a later Configure the runner pool exits cleanly instead of
+                // sitting blocked forever on a channel nobody sends to.
                 drop(work_rx);
                 self.work_tx = Some(work_tx);
             }
@@ -517,19 +520,15 @@ struct Runner {
 }
 
 impl Runner {
-    pub fn run(
-        &self,
-        rx: crossbeam_channel::Receiver<Request>,
-        queue_tx: crossbeam_channel::Sender<Request>,
-    ) {
+    pub fn run(&self, rx: crossbeam_channel::Receiver<Request>) {
         info!("Lazy thumbnail runner started");
         while let Ok(request) = rx.recv() {
-            self.execute(request, &queue_tx);
+            self.execute(request);
         }
         info!("Lazy thumbnail runner stopped");
     }
 
-    fn execute(&self, request: Request, queue_tx: &crossbeam_channel::Sender<Request>) {
+    fn execute(&self, request: Request) {
         if is_stale(&request, self.epoch.load(AtomicOrdering::Relaxed)) {
             trace!(
                 "Skipping {:?}: superseded by a newer view (epoch {} < {})",
@@ -538,7 +537,7 @@ impl Runner {
                 self.epoch.load(AtomicOrdering::Relaxed)
             );
             // Still signal completion so the scheduler hands out newer work.
-            let _ = self.completion_tx.try_send(());
+            self.signal_completion();
             return;
         }
         let visual = request.visual;
@@ -551,16 +550,14 @@ impl Runner {
             // Nothing ran, but the scheduler still needs to hear back so it
             // hands out the next request; otherwise the remaining pending
             // work would never be submitted again.
-            let _ = self.completion_tx.try_send(());
+            self.signal_completion();
             return;
         }
 
         let in_flight = self.in_flight.fetch_add(1, AtomicOrdering::Relaxed) + 1;
         info!(
-            "Generating thumbnail for {:?} (in flight: {}, staged: {})",
-            visual.visual_id,
-            in_flight,
-            queue_tx.len()
+            "Generating thumbnail for {:?} (in flight: {})",
+            visual.visual_id, in_flight
         );
 
         let outcome_guard = InFlightGuard {
@@ -588,10 +585,9 @@ impl Runner {
         match outcome {
             Ok(()) => {
                 info!(
-                    "Thumbnail ready for {:?} (in flight: {}, staged: {})",
+                    "Thumbnail ready for {:?} (in flight: {})",
                     visual.visual_id,
-                    self.in_flight.load(AtomicOrdering::Relaxed),
-                    queue_tx.len()
+                    self.in_flight.load(AtomicOrdering::Relaxed)
                 );
                 self.thumbnail_state
                     .write()
@@ -600,10 +596,9 @@ impl Runner {
             }
             Err(_) => {
                 info!(
-                    "Thumbnail failed for {:?} (in flight: {}, staged: {})",
+                    "Thumbnail failed for {:?} (in flight: {})",
                     visual.visual_id,
-                    self.in_flight.load(AtomicOrdering::Relaxed),
-                    queue_tx.len()
+                    self.in_flight.load(AtomicOrdering::Relaxed)
                 );
                 self.thumbnail_state
                     .write()
@@ -614,7 +609,17 @@ impl Runner {
 
         // Let the scheduler refill the work queue with the freshest view of
         // the user's scroll position.
-        let _ = self.completion_tx.try_send(());
+        self.signal_completion();
+    }
+
+    /// Notify the scheduler that a generation attempt ended (success, failure,
+    /// or skip), so it can hand out the next request. Blocks until the relay
+    /// thread takes the token: dropping it on a full channel would lose the
+    /// drain trigger and stall pending work until the next scroll.
+    fn signal_completion(&self) {
+        // The completion channel is drained by a dedicated relay thread, so
+        // send blocks only if that relay is backed up, not indefinitely.
+        let _ = self.completion_tx.send(());
     }
 
     fn generate_photo_thumbnail(&self, visual: &Arc<Visual>) -> Result<(), ()> {

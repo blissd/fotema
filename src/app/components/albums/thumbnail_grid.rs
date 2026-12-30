@@ -430,10 +430,6 @@ impl ThumbnailQueue {
         T: RelmGridItem + ThumbnailableGridItem,
         S: relm4::typed_view::RelmSelectionExt,
     {
-        // One epoch per queue run: a newer run (view switch, scroll settle)
-        // supersedes the previous run's pending and staged requests.
-        self.context.bump_epoch();
-
         if grid.is_empty() {
             return;
         }
@@ -446,6 +442,11 @@ impl ThumbnailQueue {
             // Viewport not allocated yet.
             return;
         }
+        // One epoch per queue run: a newer run (view switch, scroll settle)
+        // supersedes the previous run's pending and staged requests. Only
+        // after the early returns, so an aborted run with nothing to queue
+        // does not abandon in-flight work from the previous run.
+        self.context.bump_epoch();
         // Use the filtered view's geometry: the unfiltered model holds items
         // hidden by the album's filter (e.g. pictures while the Video view is
         // active), and the scroll adjustment measures only visible items.
@@ -525,6 +526,13 @@ impl ThumbnailQueue {
         S: relm4::typed_view::RelmSelectionExt,
     {
         apply_thumbnail_state(grid, st, &mut self.applied);
+    }
+
+    /// Forget which thumbnail states have been applied, after the grid's model
+    /// has been rebuilt. Freshly bound grid items for already-applied visuals
+    /// would otherwise never repaint, holding a stale placeholder.
+    pub fn reset_applied(&mut self) {
+        self.applied.clear();
     }
 }
 

@@ -444,6 +444,9 @@ impl Album {
         self.sort.sort(&mut all);
 
         self.photo_grid.clear();
+        // Grid items are recreated below, so forget which thumbnail states the
+        // previous set already had applied: fresh items need fresh repaints.
+        self.thumbnails.reset_applied();
 
         //self.photo_grid.add_filter(move |item| (self.photo_grid_filter)(&item.picture));
         self.photo_grid.extend_from_iter(all);

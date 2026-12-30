@@ -356,6 +356,9 @@ impl MonthsAlbum {
         self.sort.sort(&mut all_pictures);
 
         self.photo_grid.clear();
+        // Grid items are recreated below, so forget which thumbnail states the
+        // previous set already had applied: fresh items need fresh repaints.
+        self.thumbnails.reset_applied();
         self.photo_grid.extend_from_iter(all_pictures);
 
         self.sort.scroll_to_end(&mut self.photo_grid);

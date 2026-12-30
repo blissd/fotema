@@ -479,16 +479,23 @@ impl PlacesAlbum {
                 // Fail marker exists; generation gave up on this file.
                 continue;
             }
-            // Pin display needs Normal size; check exactly that size so a
-            // merely-displayable smaller file doesn't suppress generation.
+            // The runner generates Large for photos and videos alike; check
+            // exactly that size so a merely-displayable smaller file doesn't
+            // suppress generation (and videos, which only ever get Large,
+            // don't fail the check forever). Painting still uses the
+            // nearest_thumbnail fallback ladder, so existing Small/Normal
+            // files keep serving pins.
             let has_thumbnail = self
                 .thumb_ctx
                 .thumbnailer
-                .has_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Normal);
+                .has_thumbnail(&visual.thumbnail_hash(), ThumbnailSize::Large);
             if has_thumbnail {
                 continue;
             }
             let priority = self.thumb_ctx.priority();
+            // center 0.0 on purpose: distance-from-viewport-center is
+            // meaningless for a map. Ranking degenerates to `index`, i.e. the
+            // nearest-pin-first order `displayed` was built with.
             self.thumb_ctx.send_generate(
                 visual.visual_id.clone(),
                 Ranking {
