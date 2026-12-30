@@ -88,8 +88,16 @@ pub fn mark_failed(visual_id: &VisualId) {
     reg.insert(visual_id.clone(), Entry::Failed(Instant::now()));
 }
 
-/// Clear any state for a visual, e.g. because the visual has been removed from the library.
-pub fn clear(visual_id: &VisualId) {
+/// Remove all state for a visual.
+///
+/// Production code never needs this today: entries are cleared by
+/// [`mark_done`] on success, and failed/pending entries for deleted visuals
+/// are harmless tombstones keyed by ids SQLite never reuses. Kept only as a
+/// test aid for isolating the process-global registry between tests; promote
+/// it back to production use if a caller arises (e.g. explicit
+/// "forget this visual" support).
+#[cfg(test)]
+pub(crate) fn clear(visual_id: &VisualId) {
     let mut reg = registry().lock();
     reg.remove(visual_id);
 }

@@ -49,10 +49,6 @@ impl Thumbnailer {
         file::is_failed(&self.thumbnails_path, host_path)
     }
 
-    pub fn is_thumbnail_up_to_date(&self, host_path: &Path) -> bool {
-        file::is_thumbnail_up_to_date(&self.thumbnails_path, host_path)
-    }
-
     pub fn get_thumbnail_hash_output(&self, hash: &str, size: ThumbnailSize) -> PathBuf {
         file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size)
     }
@@ -168,7 +164,7 @@ pub fn generate_thumbnail(
         );
         Err(io::Error::new(
             io::ErrorKind::Other,
-            "Thumbnail path has no parent directory",
+            "A fail marker exists and is up to date",
         ))?;
     }
 
