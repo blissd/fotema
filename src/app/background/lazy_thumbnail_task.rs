@@ -80,6 +80,23 @@ fn parallelism() -> usize {
 /// thumbnail work from a superseded view's. Bumped once per queue run; a
 /// request is valid only while its epoch is the latest the scheduler/runner
 /// has seen.
+///
+/// # Synchronization contract
+///
+/// The epoch's atomic orderings pair across sites and must be preserved:
+/// the UI thread bumps with `AcqRel` ([`ThumbnailContext::bump_epoch`]), the
+/// scheduler publishes a new epoch to runners with `Release`
+/// (`current_epoch.store`), and runners read it with `Acquire` in `execute`.
+/// The Load-bearing pairing is scheduler-Release → runner-Acquire: a runner
+/// that observes the new epoch also observes the work published before it
+/// (the emptied backlog, and any state written alongside). Weakening any
+/// leg to `Relaxed` is not a compilation error and fails only as a rare
+/// wasted generation on weakly-ordered devices, so nothing will catch it
+/// except review. Rules of thumb: the UI thread stays the sole writer; any
+/// state that must be visible together with a new epoch goes before the
+/// Release store or behind a mutex; new read sites use Acquire. Statistics
+/// counters (`in_flight`, `priority`) are deliberately `Relaxed`: they are
+/// independent locations with no ordering-coupled data.
 pub type ThumbnailEpoch = u64;
 
 /// Order-of-arrival counter used as a recency tiebreaker in [`Ranking`].
@@ -335,8 +352,10 @@ impl Worker for LazyThumbnailTask {
                     // the old backlog wholesale rather than ranking requests
                     // from different views against each other. Runners see the
                     // same bump and skip staged requests from the old epoch.
+                    // Release so runners that acquire the new epoch afterwards
+                    // also see the emptied backlog this store orders after.
                     self.latest_epoch = epoch;
-                    self.current_epoch.store(epoch, AtomicOrdering::Relaxed);
+                    self.current_epoch.store(epoch, AtomicOrdering::Release);
                     self.pending.clear();
                 }
 
@@ -529,7 +548,9 @@ impl Runner {
     }
 
     fn execute(&self, request: Request) {
-        if is_stale(&request, self.epoch.load(AtomicOrdering::Relaxed)) {
+        // Acquire pairs with the scheduler's Release store, so observing a
+        // new epoch also observes the work published before it.
+        if is_stale(&request, self.epoch.load(AtomicOrdering::Acquire)) {
             trace!(
                 "Skipping {:?}: superseded by a newer view (epoch {} < {})",
                 request.visual.visual_id,
@@ -589,6 +610,7 @@ impl Runner {
                     visual.visual_id,
                     self.in_flight.load(AtomicOrdering::Relaxed)
                 );
+                state::mark_done(&visual.visual_id);
                 self.thumbnail_state
                     .write()
                     .ready

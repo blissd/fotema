@@ -364,14 +364,17 @@ impl ThumbnailContext {
     }
 
     /// Mint a new epoch for a queue run: a newer run supersedes the previous
-    /// run's pending and staged requests.
+    /// run's pending and staged requests. Acquire/release so a runner that
+    /// observes the new epoch also observes the requests queued before it.
+    /// Worst case under weaker ordering is a wasted generation, but the cost
+    /// of the stronger barrier is nil here.
     pub fn bump_epoch(&self) -> ThumbnailEpoch {
-        self.epoch.fetch_add(1, AtomicOrdering::Relaxed) + 1
+        self.epoch.fetch_add(1, AtomicOrdering::AcqRel) + 1
     }
 
     /// Current epoch without bumping it.
     fn current_epoch(&self) -> ThumbnailEpoch {
-        self.epoch.load(AtomicOrdering::Relaxed)
+        self.epoch.load(AtomicOrdering::Acquire)
     }
 
     pub fn send_generate(&self, visual_id: VisualId, ranking: Ranking) {

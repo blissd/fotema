@@ -6,10 +6,11 @@
 use std::{
     fs,
     fs::File,
-    io::{BufReader, BufWriter},
+    io::{self, BufReader, BufWriter},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
+use tempfile::NamedTempFile;
 use tracing::{debug, info}; // <-- Logging macros
 
 use image::{DynamicImage, Rgba, RgbaImage};
@@ -25,7 +26,8 @@ pub fn get_thumbnail_path(
     host_path: &Path,
     size: ThumbnailSize,
 ) -> PathBuf {
-    let file_uri = get_file_uri(&host_path).unwrap();
+    let file_uri = get_file_uri(host_path)
+        .unwrap_or_else(|e| panic!("Cannot URI-encode path {host_path:?}: {e}"));
     let file_uri_hash = hash::compute_hash(&file_uri);
     get_thumbnail_hash_output(thumbnails_base_dir, &file_uri_hash, size)
 }
@@ -153,7 +155,8 @@ pub fn get_failed_thumbnail_output(thumbnails_base_dir: &Path, hash: &str) -> Pa
 /// Returns the output path for a failed thumbnail marker.
 /// This uses the fails folder under the thumbnails cache.
 pub fn is_failed(thumbnails_base_dir: &Path, host_path: &Path) -> bool {
-    let file_uri = get_file_uri(&host_path).unwrap();
+    let file_uri = get_file_uri(host_path)
+        .unwrap_or_else(|e| panic!("Cannot URI-encode path {host_path:?}: {e}"));
     let file_uri_hash = hash::compute_hash(&file_uri);
     let failed_path = get_failed_thumbnail_output(thumbnails_base_dir, &file_uri_hash);
     failed_path.exists()
@@ -173,15 +176,25 @@ pub fn write_failed_thumbnail(
         fail_path, path.host_path
     );
 
-    fail_path.parent().as_ref().map(|p| fs::create_dir_all(p));
+    fail_path
+        .parent()
+        .map(|p| fs::create_dir_all(p))
+        .transpose()?;
 
     let failed_img: DynamicImage =
         DynamicImage::ImageRgba8(RgbaImage::from_pixel(1, 1, Rgba([0, 0, 0, 0])));
 
     let failed_img: RgbaImage = failed_img.to_rgba8();
 
-    // FIXME write to temporary file first and then move to final path.
-    let file = File::create(&fail_path)?;
+    // Write to a temporary file in the destination directory first, then
+    // atomically move it into place, so a crash mid-write can never leave a
+    // truncated marker that readers would treat as authoritative.
+    let temp = NamedTempFile::new_in(
+        fail_path
+            .parent()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "Fail path has no parent"))?,
+    )?;
+    let file = File::create(temp.path())?;
     let mut encoder = Encoder::new(BufWriter::new(file), 1, 1);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
@@ -209,6 +222,8 @@ pub fn write_failed_thumbnail(
     // Write out the PNG header
     let mut writer = encoder.write_header()?;
     writer.write_image_data(&failed_img.into_raw())?;
+    drop(writer); // flush
+    temp.persist(&fail_path)?;
 
     debug!("Successfully wrote failure marker file to {:?}", fail_path);
     return Ok(());
@@ -256,8 +271,15 @@ pub fn write_out_thumbnail(
         image_path, source_image_path
     );
 
-    // FIXME write to temporary file first and then move to final path.
-    let file = File::create(image_path)?;
+    // Write to a temporary file in the destination directory first, then
+    // atomically move it into place, so a crash mid-write can never leave a
+    // truncated thumbnail that the up-to-date check would misjudge.
+    let temp = NamedTempFile::new_in(
+        image_path
+            .parent()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "Image path has no parent"))?,
+    )?;
+    let file = File::create(temp.path())?;
 
     let rgba_image: RgbaImage = img.to_rgba8();
     let (width, height) = rgba_image.dimensions();
@@ -269,6 +291,8 @@ pub fn write_out_thumbnail(
 
     let mut writer = encoder.write_header()?;
     writer.write_image_data(&buffer)?;
+    drop(writer); // flush
+    temp.persist(image_path)?;
 
     debug!("Successfully wrote thumbnail file to {:?}", image_path);
     Ok(())
@@ -299,9 +323,15 @@ pub fn add_thumbnail_metadata(
     let mut buf = vec![0; output_buffer_size];
     reader.next_frame(&mut buf)?;
 
-    // Re-encode with updated metadata
-    // Overwrite the same file (be sure to keep backups in real usage)
-    let file_out = File::create(thumb_path)?;
+    // Re-encode with updated metadata, writing to a temporary file in the
+    // destination directory first and atomically moving it into place, so a
+    // crash mid-write can never leave a truncated thumbnail.
+    let temp = NamedTempFile::new_in(
+        thumb_path
+            .parent()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "Thumb path has no parent"))?,
+    )?;
+    let file_out = File::create(temp.path())?;
     let w = BufWriter::new(file_out);
 
     let mut encoder = Encoder::new(w, reader.info().width, reader.info().height);
@@ -336,6 +366,8 @@ pub fn add_thumbnail_metadata(
 
     // Write image data
     writer.write_image_data(&buf)?;
+    drop(writer); // flush
+    temp.persist(thumb_path)?;
 
     debug!(
         "Embedded PNG metadata: URI, Size={}, MTime={}",

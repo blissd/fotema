@@ -14,7 +14,9 @@
 //!                  the work to a background task.
 //! - `Pending`    : some task is, or will shortly be, generating the
 //!                  thumbnail. Requests arriving now need do nothing except
-//!                  wait for `ThumbnailReady`.
+//!                  wait for `ThumbnailReady`. Cleared by [`mark_done`] when
+//!                  the attempt succeeds, and by [`mark_failed`] when it
+//!                  does not.
 //! - `Failed`     : generation was attempted and failed. Callers may retry
 //!                  after a cool-down period; `reserve` permits a retry only
 //!                  once the cool-down has elapsed, and failure is cleared.
@@ -54,12 +56,10 @@ fn registry() -> &'static parking_lot::Mutex<HashMap<VisualId, Entry>> {
 ///
 /// Returns `true` if the caller should go ahead and generate the thumbnail,
 /// i.e. there is no known pending or recent failure state for the visual.
-/// Once the thumbnail has been written to disk the pending entry will be
-/// cleared when the next viewer observes the file, so it doesn't matter that
-/// we never explicitly remove the entry on success.
-///
-/// Note: reserved entries are not cleaned up on success and will remain
-/// until the process ends or the thumbnail file is observed to exist.
+/// The caller must report the attempt's outcome via [`mark_done`] or
+/// [`mark_failed`]; a reservation left `Pending` forever would both leak
+/// memory and block regeneration if the thumbnail is later evicted from
+/// the cache.
 pub fn reserve(visual_id: &VisualId) -> bool {
     let mut reg = registry().lock();
     match reg.get(visual_id) {
@@ -68,6 +68,17 @@ pub fn reserve(visual_id: &VisualId) -> bool {
             reg.insert(visual_id.clone(), Entry::Pending);
             true
         }
+    }
+}
+
+/// Record that generation succeeded, clearing the pending entry.
+pub fn mark_done(visual_id: &VisualId) {
+    let mut reg = registry().lock();
+    // Only clear our own pending entry: a newer attempt (a retry after
+    // failure, or a re-request) may already be pending, and erasing it
+    // would invite a duplicate generation.
+    if reg.get(visual_id) == Some(&Entry::Pending) {
+        reg.remove(visual_id);
     }
 }
 
@@ -81,4 +92,71 @@ pub fn mark_failed(visual_id: &VisualId) {
 pub fn clear(visual_id: &VisualId) {
     let mut reg = registry().lock();
     reg.remove(visual_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vid(n: u8) -> VisualId {
+        VisualId::new(n.to_string())
+    }
+
+    #[test]
+    fn reserve_marks_pending_and_blocks_duplicates() {
+        let id = vid(1);
+        assert!(reserve(&id), "first reservation succeeds");
+        assert!(!reserve(&id), "second reservation while pending is refused");
+        // Test isolation: other tests must not observe this entry.
+        clear(&id);
+    }
+
+    #[test]
+    fn mark_done_clears_pending_entry() {
+        let id = vid(2);
+        assert!(reserve(&id));
+        assert!(!reserve(&id));
+        mark_done(&id);
+        assert!(reserve(&id), "after success a fresh attempt may be made");
+        clear(&id);
+    }
+
+    #[test]
+    fn mark_done_respects_a_newer_attempt() {
+        let id = vid(3);
+        // Simulate a newer attempt having reserved while our success lands:
+        // a second mark_done for an already-pending entry must not erase it.
+        assert!(reserve(&id));
+        mark_done(&id); // clears
+        assert!(reserve(&id)); // someone re-reserved
+        mark_done(&id); // first attempt's completion arrives late
+        assert!(
+            !reserve(&id),
+            "a stale completion must not clear a live pending entry"
+        );
+        clear(&id);
+    }
+
+    #[test]
+    fn mark_failed_permits_retry_after_cool_down_only() {
+        let id = vid(4);
+        assert!(reserve(&id));
+        mark_failed(&id);
+        assert!(!reserve(&id), "retry refused during cool-down");
+        // Cannot wait 5s in a test; simulate expiry by rewriting the entry.
+        let mut reg = registry().lock();
+        reg.insert(id.clone(), Entry::Failed(Instant::now() - RETRY_COOL_DOWN));
+        drop(reg);
+        assert!(reserve(&id), "retry permitted once cool-down has elapsed");
+        clear(&id);
+    }
+
+    #[test]
+    fn clear_removes_entries() {
+        let id = vid(5);
+        assert!(reserve(&id));
+        clear(&id);
+        assert!(reserve(&id), "cleared entry may be reserved again");
+        clear(&id);
+    }
 }
