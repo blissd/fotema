@@ -256,3 +256,51 @@ pub fn get_file_uri(input: &Path) -> Result<String, ThumbnailError> {
     debug!("File URI for path {:?} is {}", input, url);
     Ok(url.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_file_uri_encodes_plain_path() {
+        let uri = get_file_uri(Path::new("/home/user/photo.jpg")).unwrap();
+        assert_eq!(uri, "file:///home/user/photo.jpg");
+    }
+
+    #[test]
+    fn get_file_uri_percent_encodes_spaces() {
+        let uri = get_file_uri(Path::new("/home/user/my photos/photo 1.jpg")).unwrap();
+        assert_eq!(uri, "file:///home/user/my%20photos/photo%201.jpg");
+    }
+
+    #[test]
+    fn get_file_uri_rejects_relative_path() {
+        // Url::from_file_path requires an absolute path.
+        assert!(get_file_uri(Path::new("relative/photo.jpg")).is_err());
+    }
+
+    #[test]
+    fn thumbnail_hash_output_follows_xdg_layout() {
+        let base = Path::new("/cache/thumbnails");
+        let p = get_thumbnail_hash_output(base, "abc123", ThumbnailSize::Normal);
+        assert_eq!(p, PathBuf::from("/cache/thumbnails/normal/abc123.png"));
+
+        let p = get_thumbnail_hash_output(base, "def456", ThumbnailSize::XLarge);
+        assert_eq!(p, PathBuf::from("/cache/thumbnails/x-large/def456.png"));
+    }
+
+    #[test]
+    fn get_thumbnail_path_composes_uri_hash_and_layout() {
+        let p = get_thumbnail_path(
+            Path::new("/cache/thumbnails"),
+            Path::new("/home/user/photo.jpg"),
+            ThumbnailSize::Large,
+        );
+        // MD5 of "file:///home/user/photo.jpg".
+        let expected_hash = hash::compute_hash("file:///home/user/photo.jpg");
+        assert_eq!(
+            p,
+            PathBuf::from(format!("/cache/thumbnails/large/{expected_hash}.png"))
+        );
+    }
+}

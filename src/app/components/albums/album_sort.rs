@@ -56,3 +56,38 @@ impl AlbumSort {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ascending_preserves_order() {
+        let mut data = vec![3, 1, 2];
+        AlbumSort::Ascending.sort(&mut data);
+        assert_eq!(data, vec![3, 1, 2]);
+    }
+
+    #[test]
+    fn descending_reverses_order() {
+        // Caller is expected to have pre-sorted the slice ascending;
+        // sort() merely flips it for descending display.
+        let mut data = vec![1, 2, 3];
+        AlbumSort::Descending.sort(&mut data);
+        assert_eq!(data, vec![3, 2, 1]);
+    }
+
+    #[test]
+    fn descending_on_empty_slice_is_fine() {
+        let mut data: Vec<i32> = vec![];
+        AlbumSort::Descending.sort(&mut data);
+        assert!(data.is_empty());
+    }
+
+    #[test]
+    fn descending_on_single_item_is_fine() {
+        let mut data = vec![42];
+        AlbumSort::Descending.sort(&mut data);
+        assert_eq!(data, vec![42]);
+    }
+}

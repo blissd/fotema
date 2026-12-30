@@ -45,3 +45,69 @@ pub fn is_supported_video(path: &Path) -> bool {
 
     return false;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_matched_by_extension() {
+        for ext in [
+            "avif", "exr", "heic", "jpeg", "jpg", "jxl", "png", "qoi", "tiff", "webp", "gif",
+        ] {
+            assert!(
+                is_supported_picture(&Path::new(&format!("photo.{ext}"))),
+                "photo.{ext}"
+            );
+        }
+    }
+
+    #[test]
+    fn picture_extension_is_case_insensitive() {
+        assert!(is_supported_picture(Path::new("photo.JPG")));
+        assert!(is_supported_picture(Path::new("photo.Heic")));
+    }
+
+    #[test]
+    fn unsupported_picture_extensions_rejected() {
+        assert!(!is_supported_picture(Path::new("photo.mp4")));
+        assert!(!is_supported_picture(Path::new("photo.txt")));
+        // GIF-like typo shouldn't sneak through the suffix list.
+        assert!(!is_supported_picture(Path::new("photo.giff")));
+    }
+
+    #[test]
+    fn picture_without_extension_rejected() {
+        assert!(!is_supported_picture(Path::new("photo")));
+        assert!(!is_supported_picture(Path::new("")));
+    }
+
+    #[test]
+    fn videos_matched_by_extension() {
+        for ext in [
+            "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "mts", "mpg", "wmv",
+        ] {
+            assert!(
+                is_supported_video(&Path::new(&format!("clip.{ext}"))),
+                "clip.{ext}"
+            );
+        }
+    }
+
+    #[test]
+    fn video_extension_is_case_insensitive() {
+        assert!(is_supported_video(Path::new("clip.MOV")));
+        assert!(is_supported_video(Path::new("clip.MKV")));
+    }
+
+    #[test]
+    fn unsupported_video_extensions_rejected() {
+        assert!(!is_supported_video(Path::new("clip.jpg")));
+        assert!(!is_supported_video(Path::new("clip.doc")));
+    }
+
+    #[test]
+    fn video_without_extension_rejected() {
+        assert!(!is_supported_video(Path::new("clip")));
+    }
+}

@@ -42,3 +42,28 @@ impl std::fmt::Display for ThumbnailSize {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dimensions_match_xdg_thumbnail_standard() {
+        assert_eq!(ThumbnailSize::Small.to_dimension(), 64);
+        assert_eq!(ThumbnailSize::Normal.to_dimension(), 128);
+        assert_eq!(ThumbnailSize::Large.to_dimension(), 256);
+        assert_eq!(ThumbnailSize::XLarge.to_dimension(), 512);
+        assert_eq!(ThumbnailSize::XXLarge.to_dimension(), 1024);
+    }
+
+    #[test]
+    fn display_matches_xdg_directory_names() {
+        // The Display output is used as the thumbnail cache subdirectory name,
+        // so it must match the XDG standard spellings.
+        assert_eq!(ThumbnailSize::Small.to_string(), "small");
+        assert_eq!(ThumbnailSize::Normal.to_string(), "normal");
+        assert_eq!(ThumbnailSize::Large.to_string(), "large");
+        assert_eq!(ThumbnailSize::XLarge.to_string(), "x-large");
+        assert_eq!(ThumbnailSize::XXLarge.to_string(), "xx-large");
+    }
+}

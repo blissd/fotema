@@ -111,18 +111,3 @@ impl MotionPhotoExtractor {
         Ok(Some(mpv))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_extract_motion_photo() {
-        // let dir = env!("CARGO_MANIFEST_DIR");
-        //let file = Path::new(dir).join("resources/test/Dandelion.jpg");
-        let path = Path::new("/var/home/david/Pictures/Test/Motion Photos/photo.jpg");
-
-        let mp = MotionPhotoExtractor::build(&Path::new(".")).unwrap();
-        mp.extract(&PictureId::new(123), &path);
-    }
-}

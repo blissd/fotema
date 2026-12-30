@@ -96,21 +96,3 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
 
     Ok(metadata)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_ffmpeg_next() {
-        ffmpeg::init().unwrap();
-
-        let dir = env!("CARGO_MANIFEST_DIR");
-        //let file = Path::new(dir).join("/var/home/david/Pictures/Test/raw_heic/IMG_9835.MOV");
-        let file = Path::new(dir).join("/var/home/david/Pictures/Test/Compatible/IMG_7354.MOV");
-        let metadata = from_path(&file).unwrap();
-        println!("metadata = {:?}", metadata);
-        //let file = fs::File::open(file).unwrap();
-        //let file = &mut BufReader::new(file);
-    }
-}
