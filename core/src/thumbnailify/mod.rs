@@ -7,6 +7,7 @@ pub mod file;
 pub mod hash;
 pub mod quality;
 pub mod sizes;
+pub mod state;
 pub mod thumbnailer;
 
 pub use error::ThumbnailError;

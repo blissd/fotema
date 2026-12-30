@@ -769,6 +769,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-channel"
+version = "0.5.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1317,6 +1326,7 @@ dependencies = [
  "anyhow",
  "ashpd",
  "chrono",
+ "crossbeam-channel",
  "deadpool",
  "fotema_core",
  "futures",
@@ -1328,6 +1338,7 @@ dependencies = [
  "i18n-embed-fl",
  "itertools 0.14.0",
  "lazy_static",
+ "libc",
  "libshumate",
  "libshumate-sys",
  "rayon",
@@ -1361,6 +1372,7 @@ dependencies = [
  "md5",
  "opencv",
  "ort",
+ "parking_lot",
  "png",
  "rayon",
  "refinery",

@@ -292,6 +292,13 @@ impl Controllers {
     }
 
     fn add_task_photo_thumbnail(&mut self) {
+        // Thumbnails can be generated lazily, on demand, when the setting
+        // enables it, so only generate them eagerly in the background if the
+        // user has asked for that.
+        let enable = self.settings_state.read().background_thumbnails_enabled;
+        if !enable {
+            return;
+        }
         let sender = self.photo_thumbnail_task.sender().clone();
         self.enqueue(Box::new(move || {
             sender.emit(PhotoThumbnailTaskInput::Start)
@@ -299,6 +306,10 @@ impl Controllers {
     }
 
     fn add_task_video_thumbnail(&mut self) {
+        let enable = self.settings_state.read().background_thumbnails_enabled;
+        if !enable {
+            return;
+        }
         let sender = self.video_thumbnail_task.sender().clone();
         self.enqueue(Box::new(move || {
             sender.emit(VideoThumbnailTaskInput::Start)

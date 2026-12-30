@@ -2,16 +2,29 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Build artifacts
 target/
 /build/
 /_build/
 /builddir/
 /build-aux/app
-/build-aux/.flatpak-builder/
+
+# Generated sources
 /src/config.rs
+
+# Flatpak
+/.flatpak/
+/.flatpak-builder/
+/build-aux/.flatpak-builder/
+.flatpak-builder/
+
+# Vendored dependencies
+/vendor
+
+# Editors and tooling
+/.vscode
+/.lumo
+
+# Editor backup files
 *.ui.in~
 *.ui~
-/.flatpak/
-/vendor
-/.vscode
-.flatpak-builder/

@@ -4,13 +4,11 @@
 
 use fotema_core::VisualId;
 use fotema_core::YearMonth;
-use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
+use fotema_core::thumbnailify::Thumbnailer;
 
 use gtk::prelude::OrientableExt;
 use relm4::binding::*;
 use relm4::gtk;
-use relm4::gtk::gdk;
-use relm4::gtk::gdk_pixbuf;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::*;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
@@ -25,6 +23,8 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::adaptive;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 
 use tracing::{debug, info};
 
@@ -60,6 +60,12 @@ pub enum AlbumInput {
     // Scroll offset, in pixels.
     ScrollOffset(f64),
 
+    // Request lazy generation of thumbnails for the visible viewport.
+    QueueLazyThumbnails,
+
+    // Thumbnail generation state has been updated (e.g. a thumbnail is ready).
+    ThumbnailStateChanged(ThumbnailState),
+
     // Scroll to top of photo grid, regardless of sort order
     ScrollToTop,
 }
@@ -81,6 +87,9 @@ struct PhotoGridItem {
     edge_length: I32Binding,
 
     thumbnailer: Rc<Thumbnailer>,
+
+    // Version binding and repaint handler for this item's thumbnail.
+    thumb: thumbnail_grid::ThumbnailBound,
 }
 
 struct PhotoGridItemWidgets {
@@ -92,6 +101,24 @@ struct PhotoGridItemWidgets {
 
     // If the gtk::Picture has been bound to edge_length.
     is_bound: bool,
+}
+
+impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
+    fn visual_id(&self) -> &fotema_core::visual::VisualId {
+        &self.visual.visual_id
+    }
+
+    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
+        self.thumb.version()
+    }
+
+    fn host_path(&self) -> &std::path::Path {
+        self.visual.host_path()
+    }
+
+    fn thumbnail_hash(&self) -> String {
+        self.visual.thumbnail_hash()
+    }
 }
 
 impl RelmGridItem for PhotoGridItem {
@@ -174,32 +201,15 @@ impl RelmGridItem for PhotoGridItem {
             widgets.is_bound = true;
         }
 
-        let thumbnail_size = if self.edge_length.value() == NARROW_EDGE_LENGTH {
-            ThumbnailSize::Normal
-        } else {
-            ThumbnailSize::Large
-        };
-
-        let thumbnail_path = self
-            .thumbnailer
-            .nearest_thumbnail(&self.visual.thumbnail_hash(), thumbnail_size);
-
-        if thumbnail_path.is_some() {
-            widgets.picture.set_filename(thumbnail_path);
-
-            widgets.picture.set_content_fit(gtk::ContentFit::Cover);
-        } else {
-            let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-                "/app/fotema/Fotema/icons/scalable/actions/image-missing-symbolic.svg",
-                200,
-                200,
-                true,
-            )
-            .unwrap();
-            let img = gdk::Texture::for_pixbuf(&pb);
-            widgets.picture.set_paintable(Some(&img));
-            widgets.picture.set_content_fit(gtk::ContentFit::Contain);
-        }
+        // NOTE thumbnail_version is a glib binding whose notify handler
+        // repaints the picture when a lazy thumbnail finishes generating.
+        self.thumb.bind(
+            &widgets.picture,
+            &self.edge_length,
+            self.thumbnailer.clone(),
+            self.visual.host_path(),
+            NARROW_EDGE_LENGTH,
+        );
 
         if self.visual.is_motion_photo() {
             widgets.status_overlay.set_visible(true);
@@ -249,7 +259,12 @@ pub struct Album {
     filter: AlbumFilter,
     sort: AlbumSort,
     edge_length: I32Binding,
-    thumbnailer: Rc<Thumbnailer>,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
+
+    /// Decides when a scroll position warrants a queue run: on settle or
+    /// after moving at least half a screen. Also tracks the priority counter
+    /// and the thumbnail-state ids already applied.
+    thumbnails: thumbnail_grid::ThumbnailQueue,
 }
 
 #[relm4::component(pub)]
@@ -259,7 +274,7 @@ impl SimpleComponent for Album {
         ActiveView,
         ViewName,
         AlbumFilter,
-        Rc<Thumbnailer>,
+        thumbnail_grid::ThumbnailContext,
     );
     type Input = AlbumInput;
     type Output = AlbumOutput;
@@ -284,13 +299,18 @@ impl SimpleComponent for Album {
                 // FIXME maybe just emit one event at a boundary, instead of emitting an
                 // event for every scroll?
                 connect_value_changed[sender] => move |v| sender.input(AlbumInput::ScrollOffset(v.value())),
+
+                // Fires when the adjustment's bounds change (e.g. when the
+                // viewport is first allocated), so the first screen of
+                // thumbnails is queued without waiting for a scroll.
+                connect_changed[sender] => move |_| sender.input(AlbumInput::QueueLazyThumbnails),
             },
 
         }
     }
 
     fn init(
-        (state, active_view, view_name, filter, thumbnailer): Self::Init,
+        (state, active_view, view_name, filter, thumb_ctx): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -305,7 +325,15 @@ impl SimpleComponent for Album {
             filter,
             sort: AlbumSort::default(),
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
-            thumbnailer,
+            thumb_ctx: thumb_ctx.clone(),
+            thumbnails: thumbnail_grid::ThumbnailQueue::from_context(
+                &thumb_ctx,
+                1.5,
+                std::rc::Rc::new({
+                    let sender = sender.clone();
+                    move || sender.input(AlbumInput::QueueLazyThumbnails)
+                }),
+            ),
         };
 
         model.update_filter();
@@ -321,6 +349,7 @@ impl SimpleComponent for Album {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             AlbumInput::Refresh => {
                 if *self.active_view.read() == self.view_name {
@@ -375,8 +404,23 @@ impl SimpleComponent for Album {
             AlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
+            AlbumInput::ThumbnailStateChanged(st) => {
+                // A thumbnail has become ready (or failed). Update any grid
+                // item that is currently bound and whose thumbnail has changed.
+                self.thumbnails.apply_state(&mut self.photo_grid, &st);
+            }
             AlbumInput::ScrollOffset(offset) => {
+                // Queue only when scrolling settles or the viewport has moved
+                // well away from the last queued position.
+                if let Some(vadj) = self.photo_grid.view.vadjustment()
+                    && self.thumbnails.on_scroll(vadj.value(), vadj.page_size())
+                {
+                    self.thumbnails.queue_visible(&self.photo_grid);
+                }
                 let _ = sender.output(AlbumOutput::ScrollOffset(offset));
+            }
+            AlbumInput::QueueLazyThumbnails => {
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
         }
     }
@@ -390,7 +434,8 @@ impl Album {
                 .map(|visual| PhotoGridItem {
                     visual: visual.clone(),
                     edge_length: self.edge_length.clone(),
-                    thumbnailer: self.thumbnailer.clone(),
+                    thumbnailer: self.thumb_ctx.thumbnailer.clone(),
+                    thumb: thumbnail_grid::ThumbnailBound::new(),
                 })
                 .collect::<Vec<PhotoGridItem>>()
         };
@@ -399,6 +444,9 @@ impl Album {
         self.sort.sort(&mut all);
 
         self.photo_grid.clear();
+        // Grid items are recreated below, so forget which thumbnail states the
+        // previous set already had applied: fresh items need fresh repaints.
+        self.thumbnails.reset_applied();
 
         //self.photo_grid.add_filter(move |item| (self.photo_grid_filter)(&item.picture));
         self.photo_grid.extend_from_iter(all);

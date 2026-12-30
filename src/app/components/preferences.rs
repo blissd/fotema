@@ -283,7 +283,7 @@ impl SimpleAsyncComponent for PreferencesDialog {
                     match request.send().await.and_then(|r| r.response()) {
                         Ok(files) => {
                             info!("Open: {:?}", files);
-                            if let Some(first) = files.uris().first() {
+                            if !files.uris().is_empty() {
                                 let some_library_base_dir = files.uris().first().and_then(|uri| {
                                     glib::Uri::parse(uri.as_str(), glib::UriFlags::NONE)
                                         .map(|glib_uri| PathBuf::from(glib_uri.path()))

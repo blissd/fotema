@@ -15,10 +15,12 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::adaptive;
+use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::{
     album::{Album, AlbumInput, AlbumOutput},
     album_filter::AlbumFilter,
     album_sort::AlbumSort,
+    thumbnail_grid,
 };
 
 use crate::fl;
@@ -26,11 +28,8 @@ use crate::fl;
 use fotema_core::PictureId;
 use fotema_core::VisualId;
 use fotema_core::people;
-use fotema_core::thumbnailify::Thumbnailer;
 
 use tracing::{error, info};
-
-use std::rc::Rc;
 
 const NARROW_EDGE_LENGTH: i32 = 50;
 const WIDE_EDGE_LENGTH: i32 = 200;
@@ -75,6 +74,9 @@ pub enum PersonAlbumInput {
     /// Actually delete person.
     Delete,
 
+    /// Thumbnail generation state has been updated
+    ThumbnailStateChanged(ThumbnailState),
+
     Sort(AlbumSort),
 }
 
@@ -103,7 +105,12 @@ pub struct PersonAlbum {
 
 #[relm4::component(pub)]
 impl SimpleComponent for PersonAlbum {
-    type Init = (SharedState, people::Repository, ActiveView, Rc<Thumbnailer>);
+    type Init = (
+        SharedState,
+        people::Repository,
+        ActiveView,
+        thumbnail_grid::ThumbnailContext,
+    );
     type Input = PersonAlbumInput;
     type Output = PersonAlbumOutput;
 
@@ -147,7 +154,7 @@ impl SimpleComponent for PersonAlbum {
     }
 
     fn init(
-        (state, repo, active_view, thumbnailer): Self::Init,
+        (state, repo, active_view, thumb_ctx): Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -162,7 +169,7 @@ impl SimpleComponent for PersonAlbum {
                 active_view.clone(),
                 ViewName::Person,
                 AlbumFilter::None,
-                thumbnailer,
+                thumb_ctx.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 AlbumOutput::Selected(id, _) => PersonAlbumInput::Selected(id),
@@ -390,6 +397,11 @@ impl SimpleComponent for PersonAlbum {
                 } else {
                     error!("Couldn't get root widget!");
                 }
+            }
+            PersonAlbumInput::ThumbnailStateChanged(st) => {
+                self.album
+                    .sender()
+                    .emit(AlbumInput::ThumbnailStateChanged(st));
             }
             PersonAlbumInput::Delete => {
                 let Some(ref person) = self.person else {

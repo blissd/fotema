@@ -20,8 +20,10 @@ use fotema_core::machine_learning::face_extractor::{FaceExtractor, FaceExtractor
 use fotema_core::people;
 use fotema_core::people::FaceDetectionCandidate;
 use fotema_core::photo;
+use fotema_core::photo::PhotoThumbnailer;
 use fotema_core::photo::PictureId;
 use fotema_core::thumbnailify::Thumbnailer;
+use fotema_core::thumbnailify::{ThumbnailQuality, ThumbnailSize};
 
 use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
 use deadpool::managed;
@@ -97,12 +99,23 @@ impl PhotoDetectFacesTask {
     }
 
     fn detect_for_all(&self, sender: ComponentSender<Self>) -> Result<()> {
-        let unprocessed: Vec<FaceDetectionCandidate> = self
+        let mut unprocessed: Vec<FaceDetectionCandidate> = self
             .photo_repo
             .find_face_detection_candidates()?
             .into_iter()
             .filter(|candidate| candidate.path.sandbox_path.exists())
             .collect();
+
+        // Detect faces for pictures the user has already seen first: a
+        // picture with a grid-sized (or larger) thumbnail has been displayed
+        // by lazy loading, so its faces will show up as early as possible.
+        unprocessed.sort_by_key(|candidate| {
+            let hash = candidate.thumbnail_hash();
+            !self
+                .thumbnailer
+                .nearest_thumbnail(&hash, ThumbnailSize::Large)
+                .is_some()
+        });
 
         self.detect(sender, unprocessed)
     }
@@ -158,11 +171,37 @@ impl PhotoDetectFacesTask {
             .max_size(pool_size)
             .build()?;
 
+        // Face detection needs an XLarge thumbnail. Generate it here (along
+        // with the grid's Large thumbnail, from the same decode) when it is
+        // missing - e.g. on a library that was imported without a full
+        // thumbnail pass.
+        let photo_thumbnailer = PhotoThumbnailer::build(self.thumbnailer.clone())?;
+
         unprocessed
             .par_iter()
             .take_any_while(|_| !self.stop.load(Ordering::Relaxed))
             .for_each(|candidate| {
                 let mut repo = self.people_repo.clone();
+
+                let hash = candidate.thumbnail_hash();
+                let xlarge = self
+                    .thumbnailer
+                    .get_thumbnail_hash_output(&hash, ThumbnailSize::XLarge);
+                if !xlarge.exists() {
+                    let generated = block_on(photo_thumbnailer.thumbnails(
+                        &candidate.path,
+                        &[
+                            (ThumbnailSize::XLarge, ThumbnailQuality::High),
+                            (ThumbnailSize::Large, ThumbnailQuality::Normal),
+                        ],
+                    ));
+                    if let Err(e) = generated {
+                        error!(
+                            "Failed generating thumbnail for face detection: {:?}: {:?}",
+                            candidate.path.host_path, e
+                        );
+                    }
+                }
 
                 // Careful! panic::catch_unwind returns Ok(Err) if the evaluated expression returns
                 // an error but doesn't panic.

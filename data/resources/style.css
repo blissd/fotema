@@ -80,6 +80,11 @@
 .map-thumbnail-border {
   border-color: white;
   border-width: 2px;
+  /* Opaque background so a placeholder pin doesn't show a neighbouring pin's
+     thumbnail through its transparent parts. Theme colours so light and dark
+     themes both look right, and the icon (foreground colour) stays visible. */
+  background-color: @window_bg_color;
+  color: @window_fg_color;
 }
 
 .map-thumbnail-label-frame {

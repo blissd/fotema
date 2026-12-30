@@ -4,19 +4,20 @@
 
 use gtk::prelude::OrientableExt;
 
-use fotema_core::thumbnailify::{ThumbnailSize, Thumbnailer};
+use fotema_core::thumbnailify::Thumbnailer;
 
 use itertools::Itertools;
 
 use relm4::binding::*;
 use relm4::gtk;
-use relm4::gtk::gdk;
-use relm4::gtk::gdk_pixbuf;
+use relm4::gtk::prelude::AdjustmentExt;
+use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
 use relm4::*;
 
 use std::path;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -24,6 +25,8 @@ use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
+use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::thumbnail_grid;
 
 use tracing::{Level, event, info};
 
@@ -39,6 +42,9 @@ struct PhotoGridItem {
 
     // Length of thumbnail edge to allow for resizing when layout changes.
     edge_length: I32Binding,
+
+    /// Version binding and repaint handler for this item's thumbnail.
+    thumb: thumbnail_grid::ThumbnailBound,
 
     thumbnailer: Rc<Thumbnailer>,
 }
@@ -67,6 +73,15 @@ pub enum FoldersAlbumInput {
     /// and have only observed this behaviour on the folders album view. As a work around, send
     /// a no-op message to trigger a view redraw.
     Noop,
+
+    // Scrolled. Re-evaluate which thumbnails to lazily generate.
+    ScrollOffset(f64),
+
+    // Request lazy generation of thumbnails for the visible viewport.
+    QueueLazyThumbnails,
+
+    // A thumbnail became ready or failed to generate.
+    ThumbnailStateChanged(ThumbnailState),
 }
 
 #[derive(Debug)]
@@ -126,35 +141,35 @@ impl RelmGridItem for PhotoGridItem {
             widgets.is_bound = true;
         }
 
-        let thumbnail_size = if self.edge_length.value() == NARROW_EDGE_LENGTH {
-            ThumbnailSize::Normal
-        } else {
-            ThumbnailSize::Large
-        };
-
-        let thumbnail_path = self
-            .thumbnailer
-            .nearest_thumbnail(&self.visual.thumbnail_hash(), thumbnail_size);
-
-        if thumbnail_path.is_some() {
-            widgets.picture.set_filename(thumbnail_path);
-            widgets.picture.set_content_fit(gtk::ContentFit::Cover);
-        } else {
-            let pb = gdk_pixbuf::Pixbuf::from_resource_at_scale(
-                "/app/fotema/Fotema/icons/scalable/actions/image-missing-symbolic.svg",
-                200,
-                200,
-                true,
-            )
-            .unwrap();
-            let img = gdk::Texture::for_pixbuf(&pb);
-            widgets.picture.set_paintable(Some(&img));
-            widgets.picture.set_content_fit(gtk::ContentFit::Contain);
-        }
+        self.thumb.bind(
+            &widgets.picture,
+            &self.edge_length,
+            self.thumbnailer.clone(),
+            self.visual.host_path(),
+            NARROW_EDGE_LENGTH,
+        );
     }
 
     fn unbind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
         widgets.picture.set_filename(None::<&path::Path>);
+    }
+}
+
+impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
+    fn visual_id(&self) -> &fotema_core::visual::VisualId {
+        &self.visual.visual_id
+    }
+
+    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
+        self.thumb.version()
+    }
+
+    fn host_path(&self) -> &Path {
+        self.visual.host_path()
+    }
+
+    fn thumbnail_hash(&self) -> String {
+        self.visual.thumbnail_hash()
     }
 }
 
@@ -163,12 +178,17 @@ pub struct FoldersAlbum {
     active_view: ActiveView,
     photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
-    thumbnailer: Rc<Thumbnailer>,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
+
+    /// Decides when a scroll position warrants a queue run: on settle or
+    /// after moving at least half a screen. Also tracks the priority counter
+    /// and the thumbnail-state ids already applied.
+    thumbnails: thumbnail_grid::ThumbnailQueue,
 }
 
 #[relm4::component(pub)]
 impl SimpleComponent for FoldersAlbum {
-    type Init = (SharedState, ActiveView, Rc<Thumbnailer>);
+    type Init = (SharedState, ActiveView, thumbnail_grid::ThumbnailContext);
     type Input = FoldersAlbumInput;
     type Output = FoldersAlbumOutput;
 
@@ -184,12 +204,26 @@ impl SimpleComponent for FoldersAlbum {
                 connect_activate[sender] => move |_, idx| {
                     sender.input(FoldersAlbumInput::FolderSelected(idx))
                 }
-            }
+            },
+
+            #[wrap(Some)]
+            set_vadjustment = &gtk::Adjustment {
+                connect_value_changed[sender] => move |v| {
+                    sender.input(FoldersAlbumInput::ScrollOffset(v.value()))
+                },
+
+                // Fires when the adjustment's bounds change (e.g. when the
+                // viewport is first allocated), so the first screen of
+                // thumbnails is queued without waiting for a scroll.
+                connect_changed[sender] => move |_| {
+                    sender.input(FoldersAlbumInput::QueueLazyThumbnails)
+                },
+            },
         }
     }
 
     fn init(
-        (state, active_view, thumbnailer): Self::Init,
+        (state, active_view, thumb_ctx): Self::Init,
         _root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -200,7 +234,15 @@ impl SimpleComponent for FoldersAlbum {
             active_view,
             photo_grid,
             edge_length: I32Binding::new(NARROW_EDGE_LENGTH),
-            thumbnailer,
+            thumb_ctx: thumb_ctx.clone(),
+            thumbnails: thumbnail_grid::ThumbnailQueue::from_context(
+                &thumb_ctx,
+                2.5,
+                std::rc::Rc::new({
+                    let sender = sender.clone();
+                    move || sender.input(FoldersAlbumInput::QueueLazyThumbnails)
+                }),
+            ),
         };
 
         let pictures_box = &model.photo_grid.view;
@@ -220,6 +262,7 @@ impl SimpleComponent for FoldersAlbum {
                 if self.photo_grid.is_empty() {
                     self.refresh();
                 }
+                self.thumbnails.queue_visible(&self.photo_grid);
             }
             FoldersAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Folders {
@@ -250,6 +293,22 @@ impl SimpleComponent for FoldersAlbum {
             FoldersAlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
+            FoldersAlbumInput::QueueLazyThumbnails => {
+                self.thumbnails.queue_visible(&self.photo_grid);
+            }
+            FoldersAlbumInput::ScrollOffset(offset) => {
+                // Queue only when scrolling settles or the viewport has moved
+                // well away from the last queued position.
+                if let Some(vadj) = self.photo_grid.view.vadjustment()
+                    && self.thumbnails.on_scroll(vadj.value(), vadj.page_size())
+                {
+                    self.thumbnails.queue_visible(&self.photo_grid);
+                }
+                let _ = offset;
+            }
+            FoldersAlbumInput::ThumbnailStateChanged(st) => {
+                self.thumbnails.apply_state(&mut self.photo_grid, &st);
+            }
         }
     }
 }
@@ -272,7 +331,8 @@ impl FoldersAlbum {
                 folder_name: first.folder_name().unwrap_or("-".to_string()),
                 visual: first.clone(),
                 edge_length: self.edge_length.clone(),
-                thumbnailer: self.thumbnailer.clone(),
+                thumb: thumbnail_grid::ThumbnailBound::new(),
+                thumbnailer: self.thumb_ctx.thumbnailer.clone(),
             };
             pictures.push(album);
         }
@@ -280,6 +340,9 @@ impl FoldersAlbum {
         pictures.sort_by_key(|pic| pic.folder_name.clone());
 
         self.photo_grid.clear();
+        // Grid items are recreated below, so forget which thumbnail states the
+        // previous set already had applied: fresh items need fresh repaints.
+        self.thumbnails.reset_applied();
         self.photo_grid.extend_from_iter(pictures);
 
         // NOTE folder view is not sorted by a timestamp, so don't scroll to end.
