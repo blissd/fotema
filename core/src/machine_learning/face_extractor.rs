@@ -309,20 +309,49 @@ impl FaceExtractor {
 mod tests {
     use super::*;
 
+    fn rust_face(landmarks: Option<Vec<(f32, f32)>>, rect: rust_faces::Rect) -> rust_faces::Face {
+        rust_faces::Face {
+            rect,
+            confidence: 0.9,
+            landmarks,
+        }
+    }
+
     #[test]
-    fn test_find_faces() {
-        let dir = env!("CARGO_MANIFEST_DIR");
-        // let image_path = Path::new(dir).join("resources/test/Sandow.jpg");
-        let image_path = Path::new(
-            "/var/home/david/Pictures/Ente/Recents/0400B8FC-B0FB-413A-BDDA-428499E5905C.JPG",
+    fn centre_is_midpoint_between_eyes_when_landmarks_present() {
+        let f = rust_face(
+            Some(vec![
+                (20., 10.),
+                (10., 10.),
+                (15., 15.),
+                (20., 20.),
+                (10., 20.),
+            ]),
+            rust_faces::Rect {
+                x: 0.,
+                y: 0.,
+                width: 30.,
+                height: 30.,
+            },
         );
-        let base_face_path = Path::new(".");
-        /*
-        let extractor = FaceExtractor::build(&base_face_path).unwrap();
-        extractor
-            .extract_faces(&PictureId::new(0), &image_path)
-            .await
-            .unwrap();
-            */
+        let (cx, cy) = FaceExtractor::centre(&f);
+        assert!((cx - 15.).abs() < 1e-6);
+        assert!((cy - 10.).abs() < 1e-6);
+    }
+
+    #[test]
+    fn centre_is_rect_centre_without_landmarks() {
+        let f = rust_face(
+            None,
+            rust_faces::Rect {
+                x: 10.,
+                y: 20.,
+                width: 40.,
+                height: 60.,
+            },
+        );
+        let (cx, cy) = FaceExtractor::centre(&f);
+        assert!((cx - 30.).abs() < 1e-6);
+        assert!((cy - 50.).abs() < 1e-6);
     }
 }

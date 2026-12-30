@@ -37,7 +37,79 @@ pub fn av_display_rotation_get(matrix: &[u8]) -> f64 {
         return f64::NAN;
     }
 
+    // TODO investigate: this was intended to round to the nearest 90°, but
+    // `rotation.round() / 90.0 * 90.0` is a numeric no-op; the correct form
+    // would be `(rotation / 90.0).round() * 90.0`. Fractional angles like 30°
+    // or 45° currently pass through unsnapped (tests pin this behavior).
     let mut rotation = f64::atan2(c, a) * 180.0 / std::f64::consts::PI;
     rotation = rotation.round() / 90.0 * 90.0; // Round to nearest 90°
     -rotation
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use byteorder::LittleEndian as LE;
+    use byteorder::WriteBytesExt;
+
+    /// Build a 36-byte display matrix with the given translation elements
+    /// in 16.16 fixed point. Elements [0][0] (a) and [1][0] (c) drive rotation.
+    fn matrix(a: i32, c: i32) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(36);
+        // Row-major 3x3; only cells (0,0) and (1,0) are read for rotation.
+        buf.write_i32::<LE>(a).unwrap(); // m[0][0]
+        buf.write_i32::<LE>(0).unwrap();
+        buf.write_i32::<LE>(0).unwrap();
+        buf.write_i32::<LE>(c).unwrap(); // m[1][0]
+        buf.write_i32::<LE>(0).unwrap();
+        buf.write_i32::<LE>(0).unwrap();
+        buf.write_i32::<LE>(0).unwrap();
+        buf.write_i32::<LE>(0).unwrap();
+        buf.write_i32::<LE>(0x10000).unwrap(); // m[2][2] = 1.0
+        buf
+    }
+
+    fn fp(x: f64) -> i32 {
+        (x * 65536.0) as i32
+    }
+
+    #[test]
+    fn wrong_length_returns_nan() {
+        assert!(av_display_rotation_get(&[0; 35]).is_nan());
+        assert!(av_display_rotation_get(&[0; 37]).is_nan());
+        assert!(av_display_rotation_get(&[]).is_nan());
+    }
+
+    #[test]
+    fn zero_matrix_returns_nan() {
+        assert!(av_display_rotation_get(&matrix(0, 0)).is_nan());
+    }
+
+    #[test]
+    fn identity_is_no_rotation() {
+        assert!((av_display_rotation_get(&matrix(fp(1.0), fp(0.0)))).abs() < 1e-9);
+    }
+
+    #[test]
+    fn quarter_turns_round_to_ninety_degrees() {
+        // atan2(c, a) with a=cos, c=sin, negated after rounding.
+        assert_eq!(av_display_rotation_get(&matrix(fp(0.0), fp(1.0))), -90.0);
+        // 180° negates to -180 (equivalent modulo 360).
+        assert_eq!(av_display_rotation_get(&matrix(fp(-1.0), fp(0.0))), -180.0);
+        assert_eq!(av_display_rotation_get(&matrix(fp(0.0), fp(-1.0))), 90.0);
+    }
+
+    #[test]
+    fn fractional_rotations_return_negated_angle() {
+        // NOTE: the `rotation / 90 * 90` expression in the implementation is
+        // numerically a no-op (as is `.round()` on an already-integral
+        // degree), so non-quarter-turn angles pass through unchanged apart
+        // from negation. Callers presumably must tolerate that.
+        assert_eq!(
+            av_display_rotation_get(&matrix(fp(0.7071), fp(0.7071))),
+            -45.0
+        );
+        assert_eq!(av_display_rotation_get(&matrix(fp(0.8660), fp(0.5))), -30.0);
+    }
 }

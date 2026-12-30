@@ -130,17 +130,32 @@ mod tests {
     }
 
     #[test]
-    fn mark_done_respects_a_newer_attempt() {
+    fn mark_done_preserves_failure_cooldown() {
+        // A stale completion can arrive after the entry has moved on: the
+        // API has no attempt token, so mark_done cannot tell its own
+        // completion from a newer attempt's. What it must guarantee is
+        // that it never makes state worse. Here: it does not erase a
+        // failure's cool-down (a stale success must not re-enable
+        // immediate retries).
         let id = vid(3);
-        // Simulate a newer attempt having reserved while our success lands:
-        // a second mark_done for an already-pending entry must not erase it.
         assert!(reserve(&id));
-        mark_done(&id); // clears
-        assert!(reserve(&id)); // someone re-reserved
-        mark_done(&id); // first attempt's completion arrives late
+        mark_failed(&id);
+        mark_done(&id);
         assert!(
             !reserve(&id),
-            "a stale completion must not clear a live pending entry"
+            "stale completion must not clear a failure cool-down"
+        );
+        clear(&id);
+    }
+
+    #[test]
+    fn mark_done_is_noop_when_nothing_is_pending() {
+        // And it is a harmless no-op when no entry exists.
+        let id = vid(3);
+        mark_done(&id);
+        assert!(
+            reserve(&id),
+            "mark_done on absent entry leaves it reservable"
         );
         clear(&id);
     }

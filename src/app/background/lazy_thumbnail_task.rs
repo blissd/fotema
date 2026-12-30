@@ -785,12 +785,16 @@ mod tests {
     }
 
     #[test]
-    fn score_grows_with_distance_from_center() {
-        // Score is V-shaped around the center: it falls toward the center and
-        // rises away from it, symmetrically.
+    fn score_is_v_shaped_and_symmetric_around_center() {
+        // Score falls toward the center and rises away from it, symmetrically.
         let at = |index: usize| ranking(index, 1).evaluate(10.0, 10);
         assert!(at(10) < at(5) && at(10) < at(15));
         assert!((at(5) - at(15)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn score_grows_farther_from_center() {
+        let at = |index: usize| ranking(index, 1).evaluate(10.0, 10);
         assert!(at(20) < at(30));
     }
 
