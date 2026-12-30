@@ -18,7 +18,7 @@ ffmpeg-next = "9.0.0"
 gdk4 = "0.11.5"
 gio = "0.22.10"
 glycin = { version = "4.0.2", features = ["gdk4"] }
-h3o = "0.11.0"
+h3o = "0.12.0"
 image = "0.25.9"
 kamadak-exif = "0.6.1"
 ort = { version = "2.0.0-rc.14",  }
