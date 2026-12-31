@@ -660,10 +660,7 @@ impl SimpleAsyncComponent for ViewNav {
                 self.view_info
                     .emit(ViewInfoInput::Photo(visual_id, image_info));
             }
-            ViewNavInput::ShowVideoInfo(visual_id) => {
-                self.view_info.emit(ViewInfoInput::Video(visual_id));
-            }
-            ViewNavInput::ShowTranscode(visual_id) => {
+            ViewNavInput::ShowVideoInfo(visual_id) | ViewNavInput::ShowTranscode(visual_id) => {
                 self.view_info.emit(ViewInfoInput::Video(visual_id));
             }
             ViewNavInput::ShowError(visual_id) => {
