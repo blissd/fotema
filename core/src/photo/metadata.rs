@@ -81,6 +81,10 @@ pub fn from_raw(data: &[u8]) -> Result<Metadata> {
     from_exif(&exif_data)
 }
 
+// Result kept deliberately: this sits in a family of fallible
+// constructors (from_path, from_raw), and re-adding infallibility here
+// would force a signature change the moment EXIF parsing uses ?.
+#[allow(clippy::unnecessary_wraps)]
 fn from_exif(exif_data: &Exif) -> Result<Metadata> {
     fn parse_date_time(
         date_time_field: Option<&exif::Field>,

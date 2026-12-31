@@ -84,13 +84,11 @@ pub fn is_thumbnail_up_to_date(thumb_path: &Path, host_path: &Path) -> bool {
 
     let texts = &reader.info().uncompressed_latin1_text;
 
-    let thumb_mtime_str = match texts.iter().find(|c| c.keyword == "Thumb::MTime") {
-        Some(c) => &c.text,
-        None => {
-            debug!("Thumbnail missing 'Thumb::MTime' metadata chunk.");
-            return false;
-        }
+    let Some(c) = texts.iter().find(|c| c.keyword == "Thumb::MTime") else {
+        debug!("Thumbnail missing 'Thumb::MTime' metadata chunk.");
+        return false;
     };
+    let thumb_mtime_str = &c.text;
     let thumb_mtime = thumb_mtime_str.parse::<u64>().unwrap_or(0);
 
     let source_metadata = match std::fs::metadata(host_path) {

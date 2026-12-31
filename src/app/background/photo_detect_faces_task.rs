@@ -93,10 +93,9 @@ impl PhotoDetectFacesTask {
         // by lazy loading, so its faces will show up as early as possible.
         unprocessed.sort_by_key(|candidate| {
             let hash = candidate.thumbnail_hash();
-            !self
-                .thumbnailer
+            self.thumbnailer
                 .nearest_thumbnail(&hash, ThumbnailSize::Large)
-                .is_some()
+                .is_none()
         });
 
         self.detect(sender, unprocessed)

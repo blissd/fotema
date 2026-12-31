@@ -604,30 +604,27 @@ impl Runner {
         // reported count reflects reality after this job finished.
         drop(outcome_guard);
 
-        match outcome {
-            Ok(()) => {
-                info!(
-                    "Thumbnail ready for {:?} (in flight: {})",
-                    visual.visual_id,
-                    self.in_flight.load(AtomicOrdering::Relaxed)
-                );
-                state::mark_done(&visual.visual_id);
-                self.thumbnail_state
-                    .write()
-                    .ready
-                    .insert(visual.visual_id.clone());
-            }
-            Err(()) => {
-                info!(
-                    "Thumbnail failed for {:?} (in flight: {})",
-                    visual.visual_id,
-                    self.in_flight.load(AtomicOrdering::Relaxed)
-                );
-                self.thumbnail_state
-                    .write()
-                    .failed
-                    .insert(visual.visual_id.clone());
-            }
+        if let Ok(()) = outcome {
+            info!(
+                "Thumbnail ready for {:?} (in flight: {})",
+                visual.visual_id,
+                self.in_flight.load(AtomicOrdering::Relaxed)
+            );
+            state::mark_done(&visual.visual_id);
+            self.thumbnail_state
+                .write()
+                .ready
+                .insert(visual.visual_id.clone());
+        } else {
+            info!(
+                "Thumbnail failed for {:?} (in flight: {})",
+                visual.visual_id,
+                self.in_flight.load(AtomicOrdering::Relaxed)
+            );
+            self.thumbnail_state
+                .write()
+                .failed
+                .insert(visual.visual_id.clone());
         }
 
         // Let the scheduler refill the work queue with the freshest view of

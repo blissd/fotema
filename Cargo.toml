@@ -37,6 +37,10 @@ needless_for_each = "warn"
 single_char_pattern = "warn"
 manual_string_new = "warn"
 inconsistent_struct_constructor = "warn"
+nonminimal_bool = "warn"
+single_match_else = "warn"
+unnecessary_wraps = "warn"
+unused_self = "warn"
 
 [lints]
 workspace = true

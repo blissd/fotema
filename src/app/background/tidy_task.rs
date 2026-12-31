@@ -31,7 +31,7 @@ pub struct TidyTask {
 }
 
 impl TidyTask {
-    fn tidy(&self, sender: &ComponentSender<TidyTask>) -> Result<()> {
+    fn tidy(sender: &ComponentSender<TidyTask>) -> Result<()> {
         let _ = sender.output(TidyTaskOutput::Started);
 
         // TODO remove me after 2026-01-01
@@ -83,7 +83,7 @@ impl Worker for TidyTask {
             TidyTaskInput::Start => {
                 info!("Tidying up...");
 
-                if let Err(e) = self.tidy(&sender) {
+                if let Err(e) = TidyTask::tidy(&sender) {
                     error!("Failed to tidy: {}", e);
                 }
             }
