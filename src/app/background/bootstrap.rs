@@ -60,7 +60,7 @@ use crate::app::SharedState;
 
 use crate::app::components::progress_monitor::ProgressMonitor;
 
-/// FIXME copied from progress_monitor. Consolidate?
+/// FIXME copied from `progress_monitor`. Consolidate?
 #[derive(Debug)]
 pub enum ThumbnailType {
     Photo,
@@ -68,7 +68,7 @@ pub enum ThumbnailType {
     Face,
 }
 
-/// FIXME very similar (but different) to progress_monitor::TaskName.
+/// FIXME very similar (but different) to `progress_monitor::TaskName`.
 /// Any thoughts about this fact?
 #[derive(Debug)]
 pub enum TaskName {

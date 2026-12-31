@@ -7,7 +7,7 @@
 
 use anyhow::*;
 /// GPS code derived from Loupe.
-/// See https://gitlab.gnome.org/GNOME/loupe/-/blob/main/src/metadata/gps.rs
+/// See <https://gitlab.gnome.org/GNOME/loupe/-/blob/main/src/metadata/gps.rs>
 use h3o::{CellIndex, LatLng, Resolution};
 
 use tracing::debug;
@@ -28,7 +28,7 @@ pub struct GPSCoord {
 
 impl GPSCoord {
     /// Convert to decimal degrees.
-    /// Careful! Might produce an is_nan() value,
+    /// Careful! Might produce an `is_nan()` value,
     /// which will break things like SQL not-null constraints.
     pub fn to_f64(&self) -> f64 {
         let sign = if self.sing { 1. } else { -1. };

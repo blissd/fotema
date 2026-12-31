@@ -24,6 +24,7 @@ semicolon_if_nothing_returned = "warn"
 needless_pass_by_value = "warn"
 unused_unit = "warn"
 uninlined_format_args = "warn"
+doc_markdown = "warn"
 
 [lints]
 workspace = true

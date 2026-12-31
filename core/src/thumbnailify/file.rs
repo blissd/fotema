@@ -53,11 +53,11 @@ pub fn get_thumbnail_hash_output(
 /// Checks whether the thumbnail file at `thumb_path` is up to date with respect
 /// to the source image at `source_path`. It verifies two metadata fields in the PNG:
 ///
-/// - "Thumb::MTime": the source file's modification time (in seconds since UNIX_EPOCH)
-/// - "Thumb::Size": the source file's size in bytes (only checked if present)
+/// - "`Thumb::MTime"`: the source file's modification time (in seconds since `UNIX_EPOCH`)
+/// - "`Thumb::Size"`: the source file's size in bytes (only checked if present)
 ///
-/// Returns true if "Thumb::MTime" is present and matches the source file's modification time,
-/// and if "Thumb::Size" is present it must match the source file's size.
+/// Returns true if "`Thumb::MTime`" is present and matches the source file's modification time,
+/// and if "`Thumb::Size`" is present it must match the source file's size.
 pub fn is_thumbnail_up_to_date(thumb_path: &Path, host_path: &Path) -> bool {
     debug!(
         "Checking if thumbnail at {:?} is up-to-date with source {:?}",
@@ -162,7 +162,7 @@ pub fn is_failed(thumbnails_base_dir: &Path, host_path: &Path) -> bool {
     failed_path.exists()
 }
 
-/// Writes a failed thumbnail using an empty (1x1 transparent) DynamicImage.
+/// Writes a failed thumbnail using an empty (1x1 transparent) `DynamicImage`.
 pub fn write_failed_thumbnail(
     thumbnails_base_dir: &Path,
     path: &FlatpakPathBuf,

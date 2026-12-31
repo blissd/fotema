@@ -114,7 +114,7 @@ pub struct ViewNav {
     carousel_last_page_index: u32,
 
     /// Count of events to ignore.
-    /// When user clicks to view a picture the carousel is moved with a scroll_to(index) call,
+    /// When user clicks to view a picture the carousel is moved with a `scroll_to(index)` call,
     /// which triggers various swipe events and sometimes causes the carousel to view the
     /// wrong picture.
     /// Note that this sucks and Fotema really needs a bespoke carousel like Loupe and Tuba.

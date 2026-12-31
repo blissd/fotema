@@ -165,7 +165,7 @@ fn from_exif(exif_data: &Exif) -> Result<Metadata> {
 
 /// Parse GPS latitude and longitude from EXIF data
 /// Mostly borrowed from Loupe.
-/// See https://gitlab.gnome.org/GNOME/loupe/-/blob/main/src/metadata.rs
+/// See <https://gitlab.gnome.org/GNOME/loupe/-/blob/main/src/metadata.rs>
 fn gps_location(exif: &Exif) -> Option<GPSLocation> {
     if let (Some(latitude), Some(latitude_ref), Some(longitude), Some(longitude_ref)) = (
         exif.get_field(exif::Tag::GPSLatitude, exif::In::PRIMARY),
