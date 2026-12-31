@@ -25,6 +25,7 @@ needless_pass_by_value = "warn"
 unused_unit = "warn"
 uninlined_format_args = "warn"
 doc_markdown = "warn"
+match_same_arms = "warn"
 
 [lints]
 workspace = true

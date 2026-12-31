@@ -247,10 +247,7 @@ impl SimpleComponent for PeopleAlbum {
             PeopleAlbumInput::Adapt(adaptive::Layout::Wide) => {
                 self.edge_length.set_value(WIDE_EDGE_LENGTH);
             }
-            PeopleAlbumInput::Refresh => {
-                self.refresh();
-            }
-            PeopleAlbumInput::SettingsChanged => {
+            PeopleAlbumInput::Refresh | PeopleAlbumInput::SettingsChanged => {
                 self.refresh();
             }
             PeopleAlbumInput::EnableFaceDetection => {

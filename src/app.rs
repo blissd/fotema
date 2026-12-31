@@ -1093,8 +1093,8 @@ impl SimpleAsyncComponent for App {
                     .set_button_label(Some(&fl!("banner-button-stop", "label")));
 
                 match task_name {
-                    TaskName::LoadLibrary => {
-                        // do nothing
+                    TaskName::LoadLibrary | TaskName::Tidy | TaskName::Migrate => {
+                        // Show nothing
                     }
                     TaskName::Scan => {
                         self.banner.set_title(&fl!("banner-scan-library"));
@@ -1131,12 +1131,6 @@ impl SimpleAsyncComponent for App {
                     }
                     TaskName::Transcode => {
                         self.banner.set_title(&fl!("banner-convert-videos"));
-                    }
-                    TaskName::Tidy => {
-                        // Show nothing
-                    }
-                    TaskName::Migrate => {
-                        // Show nothing
                     }
                 }
             }

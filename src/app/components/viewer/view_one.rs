@@ -641,9 +641,8 @@ impl ViewOne {
     fn play_button_icon_name(&self) -> &str {
         match self.playback {
             Playback::Playing => "pause-symbolic",
-            Playback::Ended => "arrow-circular-top-left-symbolic",
+            Playback::Ended | Playback::None => "arrow-circular-top-left-symbolic",
             Playback::Paused => "play-symbolic",
-            Playback::None => "arrow-circular-top-left-symbolic",
         }
     }
 
