@@ -38,10 +38,10 @@ impl Scanner {
             .into_iter()
             .filter_entry(|e| !Scanner::is_hidden(e))
             .inspect(Self::inspect_err)
-            .filter_map(|e| e.ok()) // skip files we failed to read
+            .filter_map(Result::ok) // skip files we failed to read
             .filter(|x| x.path().is_file()) // only process files
             .map(|e| Self::to_scanned_file(&e))
-            .filter_map(|e| e.ok()) // ignore any errors when reading images
+            .filter_map(Result::ok) // ignore any errors when reading images
             .for_each(func); // visit
     }
 

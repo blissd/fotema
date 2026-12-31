@@ -57,7 +57,7 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
-        .map(|s| s.to_lowercase());
+        .map(str::to_lowercase);
 
     if ext.is_some_and(|x| x == "heic") {
         metadata.orientation = None;

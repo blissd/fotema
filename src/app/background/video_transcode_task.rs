@@ -8,6 +8,7 @@ use relm4::prelude::*;
 
 use anyhow::*;
 
+use fotema_core::FlatpakPathBuf;
 use fotema_core::Visual;
 use fotema_core::video::Repository;
 use fotema_core::video::Transcoder;
@@ -55,7 +56,7 @@ impl VideoTranscodeTask {
             data.iter()
                 .filter(|&x| x.video_id.is_some())
                 .filter(|&x| x.is_transcode_required.is_some_and(|y| y))
-                .filter(|&x| x.video_path.as_ref().is_some_and(|y| y.exists()))
+                .filter(|&x| x.video_path.as_ref().is_some_and(FlatpakPathBuf::exists))
                 .filter(|&x| !x.video_transcoded_path.as_ref().is_some_and(|y| y.exists()))
                 .cloned()
                 .collect()
