@@ -148,9 +148,14 @@ impl PersonThumbnailer {
 
         let original_image = texture_utils::texture_to_rgba(frame.texture())?;
 
-        // FIXME use fast_image_resize instead of image-rs
-        let thumbnail = original_image.crop_imm(x as u32, y as u32, longest as u32, longest as u32);
-        let thumbnail = thumbnail.thumbnail(256, 256);
+        let thumbnail = crate::thumbnailify::resize::crop_and_resize(
+            &original_image,
+            x as u32,
+            y as u32,
+            longest as u32,
+            256,
+            crate::thumbnailify::resize::FILTER_NORMAL,
+        )?;
 
         thumbnail.save(&large_thumbnail_path).map_err(|err| {
             error!("Failed to save face thumbnail: {:?}", large_thumbnail_path);

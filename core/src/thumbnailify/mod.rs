@@ -6,11 +6,14 @@ pub mod error;
 pub mod file;
 pub mod hash;
 pub mod quality;
+pub mod resize;
 pub mod sizes;
 pub mod state;
 pub mod thumbnailer;
 
 pub use error::ThumbnailError;
+pub use resize::resize_image;
+
 pub use file::get_file_uri;
 pub use file::get_thumbnail_hash_output;
 pub use file::get_thumbnail_path;

@@ -30,4 +30,7 @@ pub enum ThumbnailError {
 
     #[error("Image resize error: {0}")]
     ResizeError(#[from] fast_image_resize::ResizeError),
+
+    #[error("Image buffer error: {0}")]
+    ImageBufferError(#[from] fast_image_resize::ImageBufferError),
 }
