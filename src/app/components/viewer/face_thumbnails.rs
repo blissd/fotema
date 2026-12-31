@@ -113,7 +113,7 @@ impl RelmGridItem for FaceGridItem {
         let menu_model = gio::Menu::new();
 
         // Only show face icon on unknown faces
-        widgets.face_icon.set_visible(!self.person.is_some());
+        widgets.face_icon.set_visible(self.person.is_none());
 
         let (menu_items, _thumbnail_path) = if let Some(person) = self.person.as_ref() {
             let not_person: RelmAction<FaceNotPersonAction> = {

@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use anyhow::Result;
 use relm4::Worker;
 use relm4::prelude::*;
 
@@ -32,7 +31,7 @@ pub struct MigrateTask {
 }
 
 impl MigrateTask {
-    fn migrate(&mut self, sender: &ComponentSender<MigrateTask>) -> Result<()> {
+    fn migrate(&mut self, sender: &ComponentSender<MigrateTask>) {
         let _ = sender.output(MigrateTaskOutput::Started);
 
         let _ = self.migrate.migrate().map_err(|e| {
@@ -41,8 +40,6 @@ impl MigrateTask {
         });
 
         let _ = sender.output(MigrateTaskOutput::Completed);
-
-        Ok(())
     }
 }
 
@@ -65,9 +62,7 @@ impl Worker for MigrateTask {
             MigrateTaskInput::Start => {
                 info!("Migrating...");
 
-                if let Err(e) = self.migrate(&sender) {
-                    error!("Failed to migrate: {}", e);
-                }
+                self.migrate(&sender);
             }
         };
     }
