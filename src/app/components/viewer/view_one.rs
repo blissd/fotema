@@ -472,13 +472,13 @@ impl SimpleAsyncComponent for ViewOne {
                             let sender2 = sender.clone();
                             let sender3 = sender.clone();
                             video.connect_ended_notify(move |_| {
-                                sender1.input(ViewOneInput::VideoEnded)
+                                sender1.input(ViewOneInput::VideoEnded);
                             });
                             video.connect_timestamp_notify(move |_| {
-                                sender2.input(ViewOneInput::VideoTimestamp)
+                                sender2.input(ViewOneInput::VideoTimestamp);
                             });
                             video.connect_prepared_notify(move |_| {
-                                sender3.input(ViewOneInput::VideoPrepared)
+                                sender3.input(ViewOneInput::VideoPrepared);
                             });
                         }
 

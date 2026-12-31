@@ -228,7 +228,7 @@ impl SimpleComponent for PersonAlbum {
             }
             PersonAlbumInput::Sort(sort) => {
                 self.album.sender().emit(AlbumInput::Sort(sort));
-                self.album.sender().emit(AlbumInput::ScrollToTop)
+                self.album.sender().emit(AlbumInput::ScrollToTop);
                 //self.album.sender().emit(AlbumInput::ScrollOffset(0.0));
             }
             PersonAlbumInput::View(person) => {

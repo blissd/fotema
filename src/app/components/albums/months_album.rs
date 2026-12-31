@@ -219,21 +219,21 @@ impl SimpleComponent for MonthsAlbum {
                 set_single_click_activate: true,
 
                 connect_activate[sender] => move |_, idx| {
-                    sender.input(MonthsAlbumInput::MonthSelected(idx))
+                    sender.input(MonthsAlbumInput::MonthSelected(idx));
                 },
             },
 
             #[wrap(Some)]
             set_vadjustment = &gtk::Adjustment {
                 connect_value_changed[sender] => move |v| {
-                    sender.input(MonthsAlbumInput::ScrollOffset(v.value()))
+                    sender.input(MonthsAlbumInput::ScrollOffset(v.value()));
                 },
 
                 // Fires when the adjustment's bounds change (e.g. when the
                 // viewport is first allocated), so the first screen of
                 // thumbnails is queued without waiting for a scroll.
                 connect_changed[sender] => move |_| {
-                    sender.input(MonthsAlbumInput::QueueLazyThumbnails)
+                    sender.input(MonthsAlbumInput::QueueLazyThumbnails);
                 },
             },
         }
