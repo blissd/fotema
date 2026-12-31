@@ -231,8 +231,8 @@ pub(super) struct App {
     // Grid of folders of photos
     folders_album: Controller<FoldersAlbum>,
 
-    // Folder album currently being viewed
-    folder_album: Controller<Album>,
+    // Album component viewing the Folder view
+    folder_view_album: Controller<Album>,
 
     // Main navigation. Parent of library stack.
     main_navigation: adw::OverlaySplitView,
@@ -544,7 +544,7 @@ impl SimpleAsyncComponent for App {
                         },
 
                         #[wrap(Some)]
-                        set_content = model.folder_album.widget(),
+                        set_content = model.folder_view_album.widget(),
                     }
                 },
 
@@ -846,7 +846,9 @@ impl SimpleAsyncComponent for App {
             FoldersAlbumInput::Adapt(*layout)
         });
 
-        let folder_album = Album::builder()
+        // The Album component viewing the Folder view name, distinct from
+        // the FoldersAlbum component (folders_album) above.
+        let folder_view_album = Album::builder()
             .launch((
                 state.clone(),
                 active_view.clone(),
@@ -859,12 +861,14 @@ impl SimpleAsyncComponent for App {
                 AlbumOutput::ScrollOffset(_) => AppMsg::Ignore,
             });
 
-        state.subscribe(folder_album.sender(), |_| AlbumInput::Refresh);
-        adaptive_layout.subscribe(folder_album.sender(), |layout| AlbumInput::Adapt(*layout));
-        settings_state.subscribe(folder_album.sender(), |settings| {
+        state.subscribe(folder_view_album.sender(), |_| AlbumInput::Refresh);
+        adaptive_layout.subscribe(folder_view_album.sender(), |layout| {
+            AlbumInput::Adapt(*layout)
+        });
+        settings_state.subscribe(folder_view_album.sender(), |settings| {
             AlbumInput::Sort(settings.album_sort)
         });
-        thumbnail_state.subscribe(folder_album.sender(), |st| {
+        thumbnail_state.subscribe(folder_view_album.sender(), |st| {
             AlbumInput::ThumbnailStateChanged(st.clone())
         });
 
@@ -913,7 +917,7 @@ impl SimpleAsyncComponent for App {
             selfies_page,
             show_selfies,
             folders_album,
-            folder_album,
+            folder_view_album,
 
             main_navigation: main_navigation.clone(),
             main_stack: main_stack.clone(),
@@ -1042,7 +1046,7 @@ impl SimpleAsyncComponent for App {
                     ViewName::Selfies => self.selfies_page.emit(AlbumInput::Activate),
                     ViewName::Animated => self.motion_page.emit(AlbumInput::Activate),
                     ViewName::Folders => self.folders_album.emit(FoldersAlbumInput::Activate),
-                    ViewName::Folder => self.folder_album.emit(AlbumInput::Activate),
+                    ViewName::Folder => self.folder_view_album.emit(AlbumInput::Activate),
                     ViewName::People => self.people_page.emit(PeopleAlbumInput::Activate),
                     ViewName::Person => self.person_album.emit(PersonAlbumInput::Activate),
                     ViewName::Places => self.places_page.emit(PlacesAlbumInput::Activate),
@@ -1060,14 +1064,14 @@ impl SimpleAsyncComponent for App {
                 self.view_nav.emit(ViewNavInput::Hidden);
             }
             AppMsg::ViewFolder(path) => {
-                self.folder_album.emit(AlbumInput::Activate);
-                self.folder_album
+                self.folder_view_album.emit(AlbumInput::Activate);
+                self.folder_view_album
                     .emit(AlbumInput::Filter(AlbumFilter::Folder(path)));
                 self.picture_navigation_view.push_by_tag("album");
             }
             AppMsg::ViewGeographicArea(cell_index) => {
-                self.folder_album.emit(AlbumInput::Activate);
-                self.folder_album
+                self.folder_view_album.emit(AlbumInput::Activate);
+                self.folder_view_album
                     .emit(AlbumInput::Filter(AlbumFilter::GeographicArea(cell_index)));
                 self.picture_navigation_view.push_by_tag("album");
             }
