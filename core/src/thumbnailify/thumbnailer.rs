@@ -72,6 +72,11 @@ impl Thumbnailer {
      * accept reduced quality should gate on `has_thumbnail` first, which is
      * the exact-size predicate used to decide whether to generate.
      */
+    // Allow is fn-wide: the fallback bindings below (xxlarge/xlarge, and
+    // friends) mirror the freedesktop thumbnail spec's directory names
+    // (x-large, xx-large) and the ThumbnailSize variants, so the
+    // similarity is domain vocabulary rather than a typo risk.
+    #[allow(clippy::similar_names)]
     pub fn nearest_thumbnail(&self, hash: &str, size: ThumbnailSize) -> Option<PathBuf> {
         let preferred = file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size);
 
