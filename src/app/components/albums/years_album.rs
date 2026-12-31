@@ -210,21 +210,21 @@ impl SimpleComponent for YearsAlbum {
                 //set_max_columns: 3,
 
                 connect_activate[sender] => move |_, idx| {
-                    sender.input(YearsAlbumInput::YearSelected(idx))
+                    sender.input(YearsAlbumInput::YearSelected(idx));
                 },
             },
 
             #[wrap(Some)]
             set_vadjustment = &gtk::Adjustment {
                 connect_value_changed[sender] => move |v| {
-                    sender.input(YearsAlbumInput::ScrollOffset(v.value()))
+                    sender.input(YearsAlbumInput::ScrollOffset(v.value()));
                 },
 
                 // Fires when the adjustment's bounds change (e.g. when the
                 // viewport is first allocated), so the first screen of
                 // thumbnails is queued without waiting for a scroll.
                 connect_changed[sender] => move |_| {
-                    sender.input(YearsAlbumInput::QueueLazyThumbnails)
+                    sender.input(YearsAlbumInput::QueueLazyThumbnails);
                 },
             },
         }

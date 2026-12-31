@@ -202,21 +202,21 @@ impl SimpleComponent for FoldersAlbum {
                 set_single_click_activate: true,
 
                 connect_activate[sender] => move |_, idx| {
-                    sender.input(FoldersAlbumInput::FolderSelected(idx))
+                    sender.input(FoldersAlbumInput::FolderSelected(idx));
                 }
             },
 
             #[wrap(Some)]
             set_vadjustment = &gtk::Adjustment {
                 connect_value_changed[sender] => move |v| {
-                    sender.input(FoldersAlbumInput::ScrollOffset(v.value()))
+                    sender.input(FoldersAlbumInput::ScrollOffset(v.value()));
                 },
 
                 // Fires when the adjustment's bounds change (e.g. when the
                 // viewport is first allocated), so the first screen of
                 // thumbnails is queued without waiting for a scroll.
                 connect_changed[sender] => move |_| {
-                    sender.input(FoldersAlbumInput::QueueLazyThumbnails)
+                    sender.input(FoldersAlbumInput::QueueLazyThumbnails);
                 },
             },
         }

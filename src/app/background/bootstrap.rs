@@ -288,7 +288,7 @@ impl Controllers {
         }
         let sender = self.photo_thumbnail_task.sender().clone();
         self.enqueue(Box::new(move || {
-            sender.emit(PhotoThumbnailTaskInput::Start)
+            sender.emit(PhotoThumbnailTaskInput::Start);
         }));
     }
 
@@ -299,7 +299,7 @@ impl Controllers {
         }
         let sender = self.video_thumbnail_task.sender().clone();
         self.enqueue(Box::new(move || {
-            sender.emit(VideoThumbnailTaskInput::Start)
+            sender.emit(VideoThumbnailTaskInput::Start);
         }));
     }
 
@@ -324,7 +324,7 @@ impl Controllers {
         let enable = self.settings_state.read().process_motion_photos;
         if enable {
             self.enqueue(Box::new(move || {
-                sender.emit(PhotoExtractMotionTaskInput::Start)
+                sender.emit(PhotoExtractMotionTaskInput::Start);
             }));
         }
     }
@@ -336,7 +336,7 @@ impl Controllers {
             FaceDetectionMode::Off => {}
             FaceDetectionMode::On => {
                 self.enqueue(Box::new(move || {
-                    sender.emit(PhotoDetectFacesTaskInput::DetectForAllPictures)
+                    sender.emit(PhotoDetectFacesTaskInput::DetectForAllPictures);
                 }));
             }
         };
@@ -349,7 +349,7 @@ impl Controllers {
             FaceDetectionMode::Off => {}
             FaceDetectionMode::On => {
                 self.enqueue(Box::new(move || {
-                    sender.emit(PhotoRecognizeFacesTaskInput::Start)
+                    sender.emit(PhotoRecognizeFacesTaskInput::Start);
                 }));
             }
         };
@@ -362,7 +362,7 @@ impl Controllers {
             FaceDetectionMode::Off => {}
             FaceDetectionMode::On => {
                 self.enqueue(Box::new(move || {
-                    sender.emit(PersonThumbnailTaskInput::Start)
+                    sender.emit(PersonThumbnailTaskInput::Start);
                 }));
             }
         };
@@ -371,7 +371,7 @@ impl Controllers {
     fn add_task_video_transcode(&mut self) {
         let sender = self.video_transcode_task.sender().clone();
         self.enqueue(Box::new(move || {
-            sender.emit(VideoTranscodeTaskInput::Start)
+            sender.emit(VideoTranscodeTaskInput::Start);
         }));
     }
 

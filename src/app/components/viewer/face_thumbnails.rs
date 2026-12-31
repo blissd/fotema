@@ -342,7 +342,7 @@ impl SimpleAsyncComponent for FaceThumbnails {
                             };
 
                             self.face_grid.append(item);
-                        })
+                        });
                 }
             }
             FaceThumbnailsInput::SetPerson(face_id, thumbnail) => {

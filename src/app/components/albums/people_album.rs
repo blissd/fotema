@@ -160,7 +160,7 @@ impl SimpleComponent for PeopleAlbum {
                     set_single_click_activate: true,
 
                     connect_activate[sender] => move |_, idx| {
-                        sender.input(PeopleAlbumInput::Selected(idx))
+                        sender.input(PeopleAlbumInput::Selected(idx));
                     }
                 }
             },
