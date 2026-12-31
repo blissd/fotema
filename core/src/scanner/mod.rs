@@ -60,7 +60,7 @@ impl Scanner {
         } else if file_types::is_supported_video(path) {
             Ok(ScannedFile::Video(path.into()))
         } else {
-            Err(anyhow!("Not a picture or video: {path:?}"))
+            Err(anyhow!("Not a picture or video: {}", path.display()))
         }
     }
 

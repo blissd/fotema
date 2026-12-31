@@ -24,7 +24,7 @@ pub fn compute_hash_for_path(host_path: &Path) -> String {
     // failure means the database was corrupted or hand-edited: fail loudly
     // rather than silently skipping thumbnails forever.
     let file_uri = super::file::get_file_uri(host_path)
-        .unwrap_or_else(|e| panic!("Cannot hash non-URI-able path {host_path:?}: {e}"));
+        .unwrap_or_else(|e| panic!("Cannot hash non-URI-able path {}: {e}", host_path.display()));
     compute_hash(&file_uri)
 }
 

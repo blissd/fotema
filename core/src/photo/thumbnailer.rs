@@ -51,7 +51,10 @@ impl PhotoThumbnailer {
         specs: &[(ThumbnailSize, ThumbnailQuality)],
     ) -> Result<()> {
         if self.thumbnailer.is_failed(&path.host_path) {
-            anyhow::bail!("Failed thumbnail marker exists for {:?}", path.host_path);
+            anyhow::bail!(
+                "Failed thumbnail marker exists for {}",
+                path.host_path.display()
+            );
         }
 
         match self.thumbnail_internal(path, specs).await {
