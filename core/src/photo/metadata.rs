@@ -172,20 +172,18 @@ fn gps_location(exif: &Exif) -> Option<GPSLocation> {
         exif.get_field(exif::Tag::GPSLatitudeRef, exif::In::PRIMARY),
         exif.get_field(exif::Tag::GPSLongitude, exif::In::PRIMARY),
         exif.get_field(exif::Tag::GPSLongitudeRef, exif::In::PRIMARY),
+    ) && let (
+        exif::Value::Rational(latitude),
+        exif::Value::Ascii(latitude_ref),
+        exif::Value::Rational(longitude),
+        exif::Value::Ascii(longitude_ref),
+    ) = (
+        &latitude.value,
+        &latitude_ref.value,
+        &longitude.value,
+        &longitude_ref.value,
     ) {
-        if let (
-            exif::Value::Rational(latitude),
-            exif::Value::Ascii(latitude_ref),
-            exif::Value::Rational(longitude),
-            exif::Value::Ascii(longitude_ref),
-        ) = (
-            &latitude.value,
-            &latitude_ref.value,
-            &longitude.value,
-            &longitude_ref.value,
-        ) {
-            return GPSLocation::for_exif(latitude, latitude_ref, longitude, longitude_ref);
-        }
+        return GPSLocation::for_exif(latitude, latitude_ref, longitude, longitude_ref);
     }
 
     None

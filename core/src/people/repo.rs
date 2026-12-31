@@ -685,27 +685,22 @@ impl Repository {
                 .map(|p: String| self.data_dir_base_path.join(p))
                 .ok();
 
-            let large_thumbnail_path = if let Some(ref small_thumbnail_path) = person_thumbnail_path
-            {
-                Some(
-                    self.cache_dir_base_path
-                        .join("face_thumbnails")
-                        .join("large")
-                        .join(
-                            small_thumbnail_path
-                                .file_name()
-                                .expect("Must have file name"),
-                        ),
-                )
-            } else {
-                None
-            };
+            let large_thumbnail_path = person_thumbnail_path.as_ref().map(|small_thumbnail_path| {
+                self.cache_dir_base_path
+                    .join("face_thumbnails")
+                    .join("large")
+                    .join(
+                        small_thumbnail_path
+                            .file_name()
+                            .expect("Must have file name"),
+                    )
+            });
 
             Some(model::Person {
                 person_id,
                 name,
                 small_thumbnail_path: person_thumbnail_path,
-                large_thumbnail_path: large_thumbnail_path,
+                large_thumbnail_path,
             })
         } else {
             None
@@ -725,20 +720,16 @@ impl Repository {
             .ok();
 
         // FIXME should this path be in database?
-        let large_thumbnail_path = if let Some(ref small_thumbnail_path) = small_thumbnail_path {
-            Some(
-                self.cache_dir_base_path
-                    .join("face_thumbnails")
-                    .join("large")
-                    .join(
-                        small_thumbnail_path
-                            .file_name()
-                            .expect("Must have file name"),
-                    ),
-            )
-        } else {
-            None
-        };
+        let large_thumbnail_path = small_thumbnail_path.as_ref().map(|small_thumbnail_path| {
+            self.cache_dir_base_path
+                .join("face_thumbnails")
+                .join("large")
+                .join(
+                    small_thumbnail_path
+                        .file_name()
+                        .expect("Must have file name"),
+                )
+        });
 
         std::result::Result::Ok(model::Person {
             person_id,

@@ -168,10 +168,7 @@ pub fn generate_thumbnail(
             "A fail marker exists and is up-to-date, returning fail marker at {:?}",
             fail_path
         );
-        Err(io::Error::new(
-            io::ErrorKind::Other,
-            "A fail marker exists and is up to date",
-        ))?;
+        Err(io::Error::other("A fail marker exists and is up to date"))?;
     }
 
     // Determine the expected output thumbnail path.
@@ -189,12 +186,9 @@ pub fn generate_thumbnail(
     // Prepare a temporary file in the same directory as the final thumbnail.
     // Using `tempfile_in` ensures that the temp file is on the same filesystem
     // so that we can atomically persist (rename) it.
-    let thumb_dir = thumb_path.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::Other,
-            "Thumbnail path has no parent directory",
-        )
-    })?;
+    let thumb_dir = thumb_path
+        .parent()
+        .ok_or_else(|| io::Error::other("Thumbnail path has no parent directory"))?;
 
     fs::create_dir_all(thumb_dir)?;
 
@@ -261,7 +255,7 @@ pub fn generate_thumbnail(
 
     // Write out the PNG header
     let mut writer = encoder.write_header()?;
-    writer.write_image_data(&dst_image.buffer())?;
+    writer.write_image_data(dst_image.buffer())?;
     drop(writer); // flush
 
     named_temp.persist(&thumb_path)?;
@@ -276,9 +270,8 @@ fn fast_image_to_dynamic(img: &Image) -> Result<DynamicImage, ThumbnailError> {
 
     // Create ImageBuffer<u8, &[u8]> by wrapping the slice
     // Then convert to owned buffer
-    let buffer = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(width, height, pixels.to_vec()).ok_or(
-        io::Error::new(io::ErrorKind::Other, "Failed to create ImageBuffer"),
-    )?;
+    let buffer = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(width, height, pixels.to_vec())
+        .ok_or(io::Error::other("Failed to create ImageBuffer"))?;
 
     Ok(DynamicImage::ImageRgba8(buffer))
 }

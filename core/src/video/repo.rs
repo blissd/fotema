@@ -194,7 +194,7 @@ impl Repository {
                     // of 'img_1234.mp4'. After removing the file suffix, check if a supported
                     // picture suffix is now present and remove it.
                     let link_path = match video_path.file_stem() {
-                        Some(stem) if file_types::is_supported_picture(&stem.as_ref()) => {
+                        Some(stem) if file_types::is_supported_picture(stem.as_ref()) => {
                             let path: &Path = stem.as_ref();
                             path.file_stem()
                         }

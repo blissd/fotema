@@ -176,10 +176,7 @@ pub fn write_failed_thumbnail(
         fail_path, path.host_path
     );
 
-    fail_path
-        .parent()
-        .map(|p| fs::create_dir_all(p))
-        .transpose()?;
+    fail_path.parent().map(fs::create_dir_all).transpose()?;
 
     let failed_img: DynamicImage =
         DynamicImage::ImageRgba8(RgbaImage::from_pixel(1, 1, Rgba([0, 0, 0, 0])));
@@ -192,7 +189,7 @@ pub fn write_failed_thumbnail(
     let temp = NamedTempFile::new_in(
         fail_path
             .parent()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "Fail path has no parent"))?,
+            .ok_or_else(|| io::Error::other("Fail path has no parent"))?,
     )?;
     let file = File::create(temp.path())?;
     let mut encoder = Encoder::new(BufWriter::new(file), 1, 1);
@@ -226,7 +223,7 @@ pub fn write_failed_thumbnail(
     temp.persist(&fail_path)?;
 
     debug!("Successfully wrote failure marker file to {:?}", fail_path);
-    return Ok(());
+    Ok(())
 }
 
 /// Attempts to convert the file path into a file URI.

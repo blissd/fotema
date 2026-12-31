@@ -328,9 +328,7 @@ impl SimpleAsyncComponent for ViewNav {
             carousel.connect_page_changed(move |_, idx| sender.input(ViewNavInput::SwipeTo(idx)));
         }
 
-        let mut carousel_pages = Vec::with_capacity(3);
-
-        carousel_pages.push(
+        let carousel_pages = vec![
             ViewOne::builder()
                 .launch(transcode_progress_monitor.clone())
                 .forward(sender.input_sender(), |msg| match msg {
@@ -340,9 +338,6 @@ impl SimpleAsyncComponent for ViewNav {
                     ViewOneOutput::ErrorShown(id) => ViewNavInput::ShowError(id),
                     ViewOneOutput::TranscodeShown(id) => ViewNavInput::ShowTranscode(id),
                 }),
-        );
-
-        carousel_pages.push(
             ViewOne::builder()
                 .launch(transcode_progress_monitor.clone())
                 .forward(sender.input_sender(), |msg| match msg {
@@ -352,9 +347,6 @@ impl SimpleAsyncComponent for ViewNav {
                     ViewOneOutput::ErrorShown(id) => ViewNavInput::ShowError(id),
                     ViewOneOutput::TranscodeShown(id) => ViewNavInput::ShowTranscode(id),
                 }),
-        );
-
-        carousel_pages.push(
             ViewOne::builder()
                 .launch(transcode_progress_monitor.clone())
                 .forward(sender.input_sender(), |msg| match msg {
@@ -364,7 +356,7 @@ impl SimpleAsyncComponent for ViewNav {
                     ViewOneOutput::ErrorShown(id) => ViewNavInput::ShowError(id),
                     ViewOneOutput::TranscodeShown(id) => ViewNavInput::ShowTranscode(id),
                 }),
-        );
+        ];
 
         let view_info = ViewInfo::builder()
             .launch((state.clone(), people_repo.clone()))
@@ -521,7 +513,7 @@ impl SimpleAsyncComponent for ViewNav {
 
                     self.events_to_suppress_count = (carousel_position_before
                         - self.carousel_last_page_index as i32)
-                        .abs() as u32;
+                        .unsigned_abs();
                     debug!(
                         "Events to suppress count = {}",
                         self.events_to_suppress_count
@@ -722,10 +714,10 @@ impl SimpleAsyncComponent for ViewNav {
 
                 info!("Restoring unknown faces for {}", visual.visual_id);
 
-                if let Some(picture_id) = visual.picture_id {
-                    if let Err(e) = self.people_repo.restore_ignored_faces(picture_id) {
-                        error!("Failed restoring ignored faces: {}", e);
-                    }
+                if let Some(picture_id) = visual.picture_id
+                    && let Err(e) = self.people_repo.restore_ignored_faces(picture_id)
+                {
+                    error!("Failed restoring ignored faces: {}", e);
                 }
 
                 self.view_info.emit(ViewInfoInput::RefreshFaces);
@@ -742,10 +734,10 @@ impl SimpleAsyncComponent for ViewNav {
                 info!("Ignoring unknown faces");
 
                 let visual = &self.album[index];
-                if let Some(picture_id) = visual.picture_id {
-                    if let Err(e) = self.people_repo.ignore_unknown_faces(picture_id) {
-                        error!("Failed ignoring unknown faces: {}", e);
-                    }
+                if let Some(picture_id) = visual.picture_id
+                    && let Err(e) = self.people_repo.ignore_unknown_faces(picture_id)
+                {
+                    error!("Failed ignoring unknown faces: {}", e);
                 }
 
                 self.view_info.emit(ViewInfoInput::RefreshFaces);

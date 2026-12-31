@@ -35,9 +35,8 @@ impl VideoThumbnailer {
         }
 
         self.thumbnail_internal(path, ThumbnailSize::Large, ThumbnailQuality::High)
-            .map_err(|err| {
+            .inspect_err(|_err| {
                 let _ = self.thumbnailer.write_failed_thumbnail(path);
-                err
             })
     }
     /// Computes a preview for a video
@@ -51,10 +50,10 @@ impl VideoThumbnailer {
             anyhow::bail!("Failed thumbnail marker exists for {:?}", path.host_path);
         }
 
-        self.thumbnail_internal(path, size, quality).map_err(|err| {
-            let _ = self.thumbnailer.write_failed_thumbnail(path);
-            err
-        })
+        self.thumbnail_internal(path, size, quality)
+            .inspect_err(|_err| {
+                let _ = self.thumbnailer.write_failed_thumbnail(path);
+            })
     }
 
     pub fn thumbnail_internal(
@@ -104,8 +103,7 @@ impl VideoThumbnailer {
 
         let src_image = image::DynamicImage::ImageRgb8(buffer);
 
-        let _ = self
-            .thumbnailer
+        self.thumbnailer
             .generate_thumbnail(path, size, quality, src_image)?;
 
         Ok(())

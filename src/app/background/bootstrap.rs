@@ -410,12 +410,12 @@ impl Controllers {
         if self.is_running {
             return;
         }
-        if let Ok(mut tasks) = self.pending_tasks.lock() {
-            if let Some(task) = tasks.pop_front() {
-                info!("Running task right now");
-                self.is_running = true;
-                task();
-            }
+        if let Ok(mut tasks) = self.pending_tasks.lock()
+            && let Some(task) = tasks.pop_front()
+        {
+            info!("Running task right now");
+            self.is_running = true;
+            task();
         }
     }
 }

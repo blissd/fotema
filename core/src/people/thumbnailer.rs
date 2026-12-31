@@ -57,20 +57,18 @@ impl PersonThumbnailer {
         let file = gio::File::for_path(&original_picture.sandbox_path);
         let loader = glycin::Loader::new(file);
 
-        let mut original_image = loader.load().await.map_err(|err| {
+        let mut original_image = loader.load().await.inspect_err(|_err| {
             error!(
                 "Glycin failed to load file at {:?}",
                 original_picture.host_path
             );
-            err
         })?;
 
-        let frame = original_image.next_frame().await.map_err(|err| {
+        let frame = original_image.next_frame().await.inspect_err(|_err| {
             error!(
                 "Glycin failed to fetch next frame from {:?}",
                 original_picture.host_path
             );
-            err
         })?;
 
         // If face was detected in original photo, then the bounds of the detected face
@@ -86,9 +84,8 @@ impl PersonThumbnailer {
                 .get_thumbnail_path(&original_picture.host_path, ThumbnailSize::XLarge);
             let file = gio::File::for_path(&thumb_path);
             let loader = glycin::Loader::new(file);
-            let thumbnail_image = loader.load().await.map_err(|err| {
+            let thumbnail_image = loader.load().await.inspect_err(|_err| {
                 error!("Glycin failed to load file at {:?}", thumb_path);
-                err
             })?;
 
             let original_edge = u32::max(
@@ -157,9 +154,8 @@ impl PersonThumbnailer {
             crate::thumbnailify::resize::FILTER_NORMAL,
         )?;
 
-        thumbnail.save(&large_thumbnail_path).map_err(|err| {
+        thumbnail.save(&large_thumbnail_path).inspect_err(|_err| {
             error!("Failed to save face thumbnail: {:?}", large_thumbnail_path);
-            err
         })?;
 
         Ok(())

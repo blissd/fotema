@@ -69,10 +69,11 @@ impl GPSCoord {
     fn position_exif(position: &[exif::Rational]) -> Option<(f64, Option<f64>, Option<f64>)> {
         let (deg, mut min, mut sec) = (position.first()?, position.get(1), position.get(2));
 
-        if let (Some(min_), Some(sec_)) = (min, sec) {
-            if min_.denom > 1 && sec_.num == 0 {
-                sec = None;
-            }
+        if let (Some(min_), Some(sec_)) = (min, sec)
+            && min_.denom > 1
+            && sec_.num == 0
+        {
+            sec = None;
         }
 
         if min.is_some_and(|min_| deg.denom > 1 && min_.num == 0) {
