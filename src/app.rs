@@ -1138,7 +1138,7 @@ impl SimpleAsyncComponent for App {
                     TaskName::Migrate => {
                         // Show nothing
                     }
-                };
+                }
             }
             AppMsg::BootstrapCompleted => {
                 info!("Bootstrap completed.");

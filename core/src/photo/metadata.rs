@@ -101,7 +101,7 @@ fn from_exif(exif_data: &Exif) -> Result<Metadata> {
                     let _ = date_time.parse_offset(&vec[0]);
                 }
                 _ => {}
-            };
+            }
         }
 
         let offset = date_time.offset.unwrap_or(0); // offset in minutes
