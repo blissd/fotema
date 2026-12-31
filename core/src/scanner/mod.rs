@@ -68,8 +68,7 @@ impl Scanner {
         entry
             .file_name()
             .to_str()
-            .map(|s| s.starts_with("."))
-            .unwrap_or(false)
+            .is_some_and(|s| s.starts_with("."))
     }
 
     pub fn scan_all(&self) -> Result<Vec<ScannedFile>> {

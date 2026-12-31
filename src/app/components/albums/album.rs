@@ -220,11 +220,9 @@ impl RelmGridItem for PhotoGridItem {
             widgets.status_overlay.set_visible(false);
             widgets.duration_overlay.set_visible(true);
 
-            let hhmmss = self
-                .visual
-                .video_duration
-                .map(|ref x| fotema_core::time::format_hhmmss(x))
-                .unwrap_or(String::from("—"));
+            let hhmmss = self.visual.video_duration.map_or(String::from("—"), |x| {
+                fotema_core::time::format_hhmmss(&x)
+            });
 
             widgets.duration_label.set_label(&hhmmss);
         } else if self.visual.is_video_only() {

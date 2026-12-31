@@ -72,9 +72,7 @@ const RECENCY_EPSILON: f64 = 1.0e-6;
 /// CPU- and memory-bandwidth heavy, and viewports are small enough that more
 /// than four workers buys little.
 fn parallelism() -> usize {
-    std::thread::available_parallelism()
-        .map(|n| n.get().clamp(2, 4))
-        .unwrap_or(2)
+    std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4))
 }
 
 /// Monotonically increasing counter distinguishing one album view's
@@ -402,8 +400,7 @@ impl LazyThumbnailTask {
         self.pending
             .values()
             .max_by_key(|r| r.ranking.priority)
-            .map(|r| r.ranking.center)
-            .unwrap_or(0.0)
+            .map_or(0.0, |r| r.ranking.center)
     }
 
     /// Cull pending requests when the map exceeds the high water mark:

@@ -149,9 +149,7 @@ impl PhotoDetectFacesTask {
         // unbounded pool would build one per rayon worker (one per CPU core),
         // thrashing memory and session initialisation. A small pool keeps a few
         // detectors warm and reuses them across photos.
-        let pool_size = std::thread::available_parallelism()
-            .map(|n| n.get().clamp(1, 4))
-            .unwrap_or(2);
+        let pool_size = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
         let detector_pool = FaceDetectorPool::builder(detector_pool_manager)
             .max_size(pool_size)
             .build()?;

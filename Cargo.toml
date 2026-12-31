@@ -27,6 +27,7 @@ uninlined_format_args = "warn"
 doc_markdown = "warn"
 match_same_arms = "warn"
 redundant_closure_for_method_calls = "warn"
+map_unwrap_or = "warn"
 
 [lints]
 workspace = true
