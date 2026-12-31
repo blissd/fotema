@@ -10,6 +10,9 @@ use image::DynamicImage;
 // round-tripping through a full-resolution PNG encode + decode, which
 // dominated photo thumbnailing (the encode alone cost more than the
 // actual image decode).
+// takes ownership of the texture because gdk4::TextureDownloader
+// requires an owned instance.
+#[allow(clippy::needless_pass_by_value)]
 pub fn texture_to_rgba(texture: gdk4::Texture) -> Result<DynamicImage> {
     let width = texture.width() as u32;
     let height = texture.height() as u32;

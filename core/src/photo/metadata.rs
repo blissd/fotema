@@ -33,7 +33,7 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
     let file = &mut BufReader::new(file);
 
     let mut metadata = match exif::Reader::new().read_from_container(file) {
-        Ok(exif_data) => from_exif(exif_data)?,
+        Ok(exif_data) => from_exif(&exif_data)?,
         Err(_) => Metadata::default(),
     };
 
@@ -67,7 +67,7 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
 }
 
 /// Extract EXIF metadata from raw buffer
-pub fn from_raw(data: Vec<u8>) -> Result<Metadata> {
+pub fn from_raw(data: &[u8]) -> Result<Metadata> {
     let exif_data = {
         match exif::Reader::new().read_raw(data.to_vec()) {
             Ok(exif) => exif,
@@ -78,10 +78,10 @@ pub fn from_raw(data: Vec<u8>) -> Result<Metadata> {
         }
     };
 
-    from_exif(exif_data)
+    from_exif(&exif_data)
 }
 
-fn from_exif(exif_data: Exif) -> Result<Metadata> {
+fn from_exif(exif_data: &Exif) -> Result<Metadata> {
     fn parse_date_time(
         date_time_field: Option<&exif::Field>,
         time_offset_field: Option<&exif::Field>,
@@ -145,9 +145,9 @@ fn from_exif(exif_data: Exif) -> Result<Metadata> {
         .and_then(|e| e.value.get_uint(0))
         .map(Orientation::from);
 
-    let content_id = ios_content_id(&exif_data);
+    let content_id = ios_content_id(exif_data);
 
-    let location = gps_location(&exif_data);
+    let location = gps_location(exif_data);
 
     let metadata = Metadata {
         fs_created_at: None,

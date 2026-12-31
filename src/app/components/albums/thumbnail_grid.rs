@@ -83,7 +83,7 @@ impl ThumbnailBound {
         &mut self,
         picture: &gtk::Picture,
         edge_length: &I32Binding,
-        thumbnailer: Rc<Thumbnailer>,
+        thumbnailer: &Rc<Thumbnailer>,
         host_path: &Path,
         narrow_edge_length: i32,
     ) {
@@ -98,7 +98,7 @@ impl ThumbnailBound {
         );
         paint_thumbnail(
             picture,
-            &thumbnailer,
+            thumbnailer,
             host_path,
             edge_length.value(),
             narrow_edge_length,

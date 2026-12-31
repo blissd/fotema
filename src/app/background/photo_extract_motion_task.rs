@@ -41,6 +41,9 @@ pub struct PhotoExtractMotionTask {
 }
 
 impl PhotoExtractMotionTask {
+    // Parameters are taken by value because they are moved into spawned
+    // background closures and therefore must be owned here.
+    #[allow(clippy::needless_pass_by_value)]
     fn extract(
         stop: Arc<AtomicBool>,
         repo: fotema_core::photo::Repository,

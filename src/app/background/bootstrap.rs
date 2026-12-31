@@ -181,6 +181,9 @@ pub struct Controllers {
 }
 
 impl Controllers {
+    // Signature mirrors relm4 component update conventions: the message is
+    // consumed by the dispatcher.
+    #[allow(clippy::needless_pass_by_value)]
     fn update(&mut self, msg: BootstrapInput, sender: ComponentSender<Bootstrap>) {
         // This match block coordinates the background tasks launched immediately after
         // the app starts up.

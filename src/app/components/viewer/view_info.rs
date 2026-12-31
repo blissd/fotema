@@ -401,7 +401,7 @@ impl SimpleComponent for ViewInfo {
                 self.image_details.set_visible(false);
                 self.exif_details.set_visible(false);
 
-                let _ = self.update_file_details(vis.clone());
+                let _ = self.update_file_details(vis);
             }
             ViewInfoInput::Photo(ref visual_id, ref image_info) => {
                 let result = {
@@ -416,11 +416,11 @@ impl SimpleComponent for ViewInfo {
 
                 self.video_details.set_visible(false);
 
-                let _ = self.update_file_details(vis.clone());
+                let _ = self.update_file_details(vis);
 
                 if let Some(picture_id) = vis.picture_id {
                     self.faces_row.set_visible(true);
-                    let _ = self.update_photo_details(vis.clone(), image_info);
+                    let _ = self.update_photo_details(vis, image_info);
                     self.face_thumbnails
                         .emit(FaceThumbnailsInput::View(picture_id));
                 } else {
@@ -445,10 +445,10 @@ impl SimpleComponent for ViewInfo {
                 self.image_details.set_visible(false);
                 self.exif_details.set_visible(false);
 
-                let _ = self.update_file_details(vis.clone());
+                let _ = self.update_file_details(vis);
 
                 if vis.video_id.is_some() {
-                    let _ = self.update_video_details(vis.clone());
+                    let _ = self.update_video_details(vis);
                 }
             }
             ViewInfoInput::RefreshFaces => {
@@ -462,7 +462,10 @@ impl SimpleComponent for ViewInfo {
 const FALLBACK: &str = "–";
 
 impl ViewInfo {
-    fn update_file_details(&mut self, vis: Arc<fotema_core::visual::Visual>) -> Result<(), String> {
+    fn update_file_details(
+        &mut self,
+        vis: &Arc<fotema_core::visual::Visual>,
+    ) -> Result<(), String> {
         self.path = Some(vis.path().clone());
 
         Self::update_row(&self.folder, vis.folder_name());
@@ -502,7 +505,7 @@ impl ViewInfo {
 
     fn update_photo_details(
         &mut self,
-        vis: Arc<fotema_core::visual::Visual>,
+        vis: &Arc<fotema_core::visual::Visual>,
         image_details: &ImageDetails,
     ) -> Result<(), String> {
         let Some(ref picture_path) = vis.picture_path else {
@@ -534,7 +537,7 @@ impl ViewInfo {
         self.image_details.set_visible(has_image_details);
 
         if let Some(exif) = image_details.metadata_exif() {
-            let metadata = fotema_core::photo::metadata::from_raw(exif.to_vec()).ok();
+            let metadata = fotema_core::photo::metadata::from_raw(exif).ok();
 
             let fs_created_at: Option<String> = metadata
                 .clone()
@@ -563,7 +566,7 @@ impl ViewInfo {
 
     fn update_video_details(
         &mut self,
-        vis: Arc<fotema_core::visual::Visual>,
+        vis: &Arc<fotema_core::visual::Visual>,
     ) -> Result<(), String> {
         let Some(ref video_path) = vis.video_path else {
             return Err("No video path".to_string());
