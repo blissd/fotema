@@ -8,7 +8,6 @@ use relm4::{
 use crate::app::Settings;
 use crate::config::APP_ID;
 use fotema_core::FlatpakPathBuf;
-use fotema_core::PictureId;
 use fotema_core::Scanner;
 use fotema_core::database;
 use fotema_core::people;
@@ -63,12 +62,6 @@ use crate::app::components::progress_monitor::ProgressMonitor;
 
 /// FIXME copied from progress_monitor. Consolidate?
 #[derive(Debug)]
-pub enum MediaType {
-    Photo,
-    Video,
-}
-
-#[derive(Debug)]
 pub enum ThumbnailType {
     Photo,
     Video,
@@ -81,10 +74,12 @@ pub enum ThumbnailType {
 pub enum TaskName {
     LoadLibrary,
     Scan,
-    Enrich(MediaType),
+    EnrichPhoto,
+    EnrichVideo,
     MotionPhoto,
     Thumbnail(ThumbnailType),
-    Clean(MediaType),
+    CleanPhoto,
+    CleanVideo,
     DetectFaces,
     RecognizeFaces,
     Transcode,
@@ -109,8 +104,6 @@ pub enum BootstrapInput {
     /// No more tasks running
     Stopped,
 
-    /// Queue task for scanning picture for more faces.
-    ScanPictureForFaces(PictureId),
     ScanPicturesForFaces,
 
     /// Queue task for transcoding videos
@@ -205,12 +198,6 @@ impl Controllers {
                         let _ = sender.output(BootstrapOutput::Completed);
                     }
                 }
-            }
-            BootstrapInput::ScanPictureForFaces(picture_id) => {
-                info!("Queueing task to scan picture {} for faces", picture_id);
-                self.add_task_photo_detect_faces_for_one(picture_id);
-                self.add_task_photo_recognize_faces();
-                self.run_if_idle();
             }
             BootstrapInput::ScanPicturesForFaces => {
                 info!("Queueing task to scan all pictures for faces");
@@ -350,19 +337,6 @@ impl Controllers {
             FaceDetectionMode::On => {
                 self.enqueue(Box::new(move || {
                     sender.emit(PhotoDetectFacesTaskInput::DetectForAllPictures)
-                }));
-            }
-        };
-    }
-
-    fn add_task_photo_detect_faces_for_one(&mut self, picture_id: PictureId) {
-        let sender = self.photo_detect_faces_task.sender().clone();
-        let mode = self.settings_state.read().face_detection_mode;
-        match mode {
-            FaceDetectionMode::Off => {}
-            FaceDetectionMode::On => {
-                self.enqueue(Box::new(move || {
-                    sender.emit(PhotoDetectFacesTaskInput::DetectForOnePicture(picture_id))
                 }));
             }
         };
@@ -521,13 +495,17 @@ impl Bootstrap {
             });
 
         let photo_enrich_task = PhotoEnrichTask::builder()
-            .detach_worker((stop.clone(), photo_repo.clone()))
+            .detach_worker((
+                stop.clone(),
+                photo_repo.clone(),
+                self.progress_monitor.clone(),
+            ))
             .forward(sender.input_sender(), |msg| match msg {
                 PhotoEnrichTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Enrich(MediaType::Photo))
+                    BootstrapInput::TaskStarted(TaskName::EnrichPhoto)
                 }
                 PhotoEnrichTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::Enrich(MediaType::Photo), Some(count))
+                    BootstrapInput::TaskCompleted(TaskName::EnrichPhoto, Some(count))
                 }
             });
 
@@ -539,10 +517,10 @@ impl Bootstrap {
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 VideoEnrichTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Enrich(MediaType::Video))
+                    BootstrapInput::TaskStarted(TaskName::EnrichVideo)
                 }
                 VideoEnrichTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::Enrich(MediaType::Video), Some(count))
+                    BootstrapInput::TaskCompleted(TaskName::EnrichVideo, Some(count))
                 }
             });
 
@@ -620,22 +598,18 @@ impl Bootstrap {
         let photo_clean_task = PhotoCleanTask::builder()
             .detach_worker((stop.clone(), photo_repo.clone()))
             .forward(sender.input_sender(), |msg| match msg {
-                PhotoCleanTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Clean(MediaType::Photo))
-                }
+                PhotoCleanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::CleanPhoto),
                 PhotoCleanTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::Clean(MediaType::Photo), Some(count))
+                    BootstrapInput::TaskCompleted(TaskName::CleanPhoto, Some(count))
                 }
             });
 
         let video_clean_task = VideoCleanTask::builder()
             .detach_worker((stop.clone(), video_repo.clone()))
             .forward(sender.input_sender(), |msg| match msg {
-                VideoCleanTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Clean(MediaType::Video))
-                }
+                VideoCleanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::CleanVideo),
                 VideoCleanTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::Clean(MediaType::Video), Some(count))
+                    BootstrapInput::TaskCompleted(TaskName::CleanVideo, Some(count))
                 }
             });
 

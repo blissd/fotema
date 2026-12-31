@@ -53,9 +53,6 @@ pub struct FaceGridItemWidgets {
     container: gtk::Box,
 
     face_icon: gtk::Frame,
-
-    // If the avatar has been bound to edge_length.
-    is_bound: bool,
 }
 
 impl RelmGridItem for FaceGridItem {
@@ -105,7 +102,6 @@ impl RelmGridItem for FaceGridItem {
             avatar,
             container,
             face_icon,
-            is_bound: false,
         };
 
         (root, widgets)

@@ -25,7 +25,6 @@ use crate::config::{APP_ID, PROFILE};
 use crate::fl;
 
 use fotema_core::FlatpakPathBuf;
-use fotema_core::PictureId;
 use fotema_core::VisualId;
 use fotema_core::database;
 use fotema_core::path_encoding;
@@ -70,7 +69,7 @@ use self::components::{
 mod background;
 
 use self::background::bootstrap::{
-    Bootstrap, BootstrapInput, BootstrapOutput, MediaType, TaskName, ThumbnailType,
+    Bootstrap, BootstrapInput, BootstrapOutput, TaskName, ThumbnailType,
 };
 
 use self::background::lazy_thumbnail_task::{LazyThumbnailTask, LazyThumbnailTaskInput};
@@ -300,7 +299,6 @@ pub(super) enum AppMsg {
 
     TranscodeAll,
 
-    ScanPictureForFaces(PictureId),
     ScanPicturesForFaces,
 
     ProcessMotionPhotos,
@@ -1101,10 +1099,10 @@ impl SimpleAsyncComponent for App {
                     TaskName::Scan => {
                         self.banner.set_title(&fl!("banner-scan-library"));
                     }
-                    TaskName::Enrich(MediaType::Photo) => {
+                    TaskName::EnrichPhoto => {
                         self.banner.set_title(&fl!("banner-metadata-photos"));
                     }
-                    TaskName::Enrich(MediaType::Video) => {
+                    TaskName::EnrichVideo => {
                         self.banner.set_title(&fl!("banner-metadata-videos"));
                     }
                     TaskName::MotionPhoto => {
@@ -1125,10 +1123,10 @@ impl SimpleAsyncComponent for App {
                     TaskName::RecognizeFaces => {
                         self.banner.set_title(&fl!("banner-recognize-faces-photos"));
                     }
-                    TaskName::Clean(MediaType::Photo) => {
+                    TaskName::CleanPhoto => {
                         self.banner.set_title(&fl!("banner-clean-photos"));
                     }
-                    TaskName::Clean(MediaType::Video) => {
+                    TaskName::CleanVideo => {
                         self.banner.set_title(&fl!("banner-clean-videos"));
                     }
                     TaskName::Transcode => {
@@ -1150,11 +1148,6 @@ impl SimpleAsyncComponent for App {
             AppMsg::TranscodeAll => {
                 info!("Transcode all");
                 self.bootstrap.emit(BootstrapInput::TranscodeAll);
-            }
-            AppMsg::ScanPictureForFaces(picture_id) => {
-                info!("Scan picture for faces: {}", picture_id);
-                self.bootstrap
-                    .emit(BootstrapInput::ScanPictureForFaces(picture_id));
             }
             AppMsg::ScanPicturesForFaces => {
                 info!("Scan pictures for faces");

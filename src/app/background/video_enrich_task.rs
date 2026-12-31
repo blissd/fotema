@@ -14,9 +14,7 @@ use tracing::{error, info};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::app::components::progress_monitor::{
-    MediaType, ProgressMonitor, ProgressMonitorInput, TaskName,
-};
+use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
 
 #[derive(Debug)]
 pub enum VideoEnrichTaskInput {
@@ -62,10 +60,7 @@ impl VideoEnrichTask {
 
         let _ = sender.output(VideoEnrichTaskOutput::Started);
 
-        progress_monitor.emit(ProgressMonitorInput::Start(
-            TaskName::Enrich(MediaType::Video),
-            count,
-        ));
+        progress_monitor.emit(ProgressMonitorInput::Start(TaskName::EnrichVideo, count));
 
         let metadatas = unprocessed
             .par_iter()
