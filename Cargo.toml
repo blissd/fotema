@@ -28,6 +28,7 @@ doc_markdown = "warn"
 match_same_arms = "warn"
 redundant_closure_for_method_calls = "warn"
 map_unwrap_or = "warn"
+manual_strip = "warn"
 
 [lints]
 workspace = true
