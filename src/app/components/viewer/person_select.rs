@@ -51,7 +51,7 @@ pub struct PersonSelect {
     people_list: gtk::ListBox,
 
     /// List of person IDs of people.
-    /// MUST be in same order as people_list.
+    /// MUST be in same order as `people_list`.
     all_people: Vec<PersonId>,
 
     /// ID of face to associate with person,

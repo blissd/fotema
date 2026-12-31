@@ -10,7 +10,7 @@ fn conv_fp(x: i32) -> f64 {
     x as f64 / 65536.0
 }
 
-/// Based on https://ffmpeg.org/doxygen/3.4/display_8c_source.html
+/// Based on <https://ffmpeg.org/doxygen/3.4/display_8c_source.html>
 /// Extract rotation from the "display matrix" side data.
 /// Display matrix is 36 bytes in side data.
 pub fn av_display_rotation_get(matrix: &[u8]) -> f64 {

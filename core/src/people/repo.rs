@@ -58,7 +58,7 @@ impl Repository {
 
     /// Deletes faces for a picture so a picture can be re-scanned and new faces.
     /// We must delete before re-scanning a picture for faces to avoid a unique constraint
-    /// violation on the bounds_path.
+    /// violation on the `bounds_path`.
     pub fn delete_faces(&self, picture_id: PictureId) -> Result<()> {
         let con = self.con.lock().unwrap();
         let mut stmt = con.prepare(

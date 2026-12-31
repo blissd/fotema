@@ -172,7 +172,7 @@ pub struct Settings {
     pub library_base_dir: FlatpakPathBuf,
 
     /// Should the database be cleaned
-    /// https://github.com/blissd/fotema/issues/301
+    /// <https://github.com/blissd/fotema/issues/301>
     pub should_db_clean: bool,
 
     /// Generate thumbnails for the entire library in the background?

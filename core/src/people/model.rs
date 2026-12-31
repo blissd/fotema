@@ -130,7 +130,7 @@ pub struct DetectedFace {
     pub detected_at: DateTime<Utc>,
 
     /// Bounds around face in source image.
-    /// NOTE: this is not the same image as is pointed at by face_path.
+    /// NOTE: this is not the same image as is pointed at by `face_path`.
     pub bounds: Rect,
 
     /// In Fotema 1.x landmarks reference the original image,

@@ -15,7 +15,7 @@ const BUILDER_DOC_PREFIX: &str = "/run/flatpak/doc/";
 
 /// Parse the document ID from a document portal path. Newer
 /// xdg-desktop-portal releases generate random base64-ish IDs that aren't hex
-/// (e.g. PMDaOe_VLKR2CMYpcz0alw), so accept letters, digits, underscores and
+/// (e.g. `PMDaOe_VLKR2CMYpcz0alw`), so accept letters, digits, underscores and
 /// hyphens.
 fn doc_id(sandbox_path: &Path) -> Option<DocumentID> {
     sandbox_path.to_str().and_then(|s| {

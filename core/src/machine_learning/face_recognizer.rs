@@ -24,7 +24,7 @@ pub struct FaceRecognizer {
     /// Person recognition data and a opencv matrix of aligned face features.
     people: Vec<(PersonForRecognition, Mat)>,
 
-    /// Path to OpenCV face recognition model
+    /// Path to `OpenCV` face recognition model
     model_path: PathBuf,
 }
 

@@ -538,7 +538,7 @@ impl Repository {
 
     /// Gets all pictures that haven't been scanned for faces.
     /// This method is not on the people repo because I don't what that repo
-    /// to need a pic_base_dir.
+    /// to need a `pic_base_dir`.
     /// FIXME move to people repo
     pub fn find_face_detection_candidates(&self) -> Result<Vec<FaceDetectionCandidate>> {
         let con = self.con.lock().unwrap();
@@ -570,7 +570,7 @@ impl Repository {
 
     /// Gets all pictures that haven't been scanned for faces.
     /// This method is not on the people repo because I don't what that repo
-    /// to need a pic_base_dir.
+    /// to need a `pic_base_dir`.
     /// FIXME move to people repo
     pub fn get_face_detection_candidate(
         &self,

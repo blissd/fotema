@@ -132,7 +132,7 @@ impl Thumbnailer {
 }
 
 /// Generate a thumbnail for a file that exists outside of the Flatpak sandbox.
-/// NOTE: the sandbox_path/host_path could point to a picture or a video.
+/// NOTE: the `sandbox_path/host_path` could point to a picture or a video.
 /// `thumbnails_base_dir` - thumbnail base directory
 /// `host_path` - path _outside_ sandbox to file we are generating thumbnail for.
 /// `sandbox_path` - path _inside_ sandbox to file we are generating thumbnail for.
