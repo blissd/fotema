@@ -46,6 +46,7 @@ fn main() {
         .init();
 
     // setup gettext
+    #[allow(unsafe_code)]
     unsafe {
         gettextrs::setlocale(LocaleCategory::LcAll, "");
     }

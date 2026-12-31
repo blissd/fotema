@@ -45,6 +45,7 @@ use crate::APP_ID;
 fn lower_priority() {
     // SAFETY: setpriority is a plain syscall wrapper; PRIO_PROCESS with
     // who 0 targets the calling thread (its tid) on Linux.
+    #[allow(unsafe_code)]
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, 0, 19);
     }
