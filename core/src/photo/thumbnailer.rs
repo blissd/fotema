@@ -70,25 +70,22 @@ impl PhotoThumbnailer {
     ) -> Result<()> {
         let file = gio::File::for_path(&path.sandbox_path);
         let loader = glycin::Loader::new(file);
-        let mut image = loader.load().await.map_err(|err| {
+        let mut image = loader.load().await.inspect_err(|_err| {
             error!("Glycin failed to load file at {:?}", path.sandbox_path);
-            err
         })?;
 
-        let frame = image.next_frame().await.map_err(|err| {
+        let frame = image.next_frame().await.inspect_err(|_err| {
             error!(
                 "Glycin failed to fetch next frame from {:?}",
                 path.sandbox_path
             );
-            err
         })?;
 
         let src_image = texture_utils::texture_to_rgba(frame.texture())?;
 
         for (size, quality) in specs {
-            let _ =
-                self.thumbnailer
-                    .generate_thumbnail(path, *size, *quality, src_image.clone())?;
+            self.thumbnailer
+                .generate_thumbnail(path, *size, *quality, src_image.clone())?;
         }
 
         Ok(())

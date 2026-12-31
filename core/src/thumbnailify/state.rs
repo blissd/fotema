@@ -9,17 +9,17 @@
 //! A visual's thumbnail generation moves through states:
 //!
 //! - absent       : nothing known about it. Callers should check whether the
-//!                  thumbnail file already exists on disk and, if not,
-//!                  transition to `Pending` via [`reserve`] before handing
-//!                  the work to a background task.
+//!   thumbnail file already exists on disk and, if not,
+//!   transition to `Pending` via [`reserve`] before handing
+//!   the work to a background task.
 //! - `Pending`    : some task is, or will shortly be, generating the
-//!                  thumbnail. Requests arriving now need do nothing except
-//!                  wait for `ThumbnailReady`. Cleared by [`mark_done`] when
-//!                  the attempt succeeds, and by [`mark_failed`] when it
-//!                  does not.
+//!   thumbnail. Requests arriving now need do nothing except
+//!   wait for `ThumbnailReady`. Cleared by [`mark_done`] when
+//!   the attempt succeeds, and by [`mark_failed`] when it
+//!   does not.
 //! - `Failed`     : generation was attempted and failed. Callers may retry
-//!                  after a cool-down period; `reserve` permits a retry only
-//!                  once the cool-down has elapsed, and failure is cleared.
+//!   after a cool-down period; `reserve` permits a retry only
+//!   once the cool-down has elapsed, and failure is cleared.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

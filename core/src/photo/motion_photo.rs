@@ -20,7 +20,6 @@ use crate::video::transcode;
 /// a bug fix or feature addition that changes the motion photo data produced.
 /// Each photo will be saved with a motion photo extraction version which will allow for
 /// easy selection of photos when their motion photo can be updated.
-
 pub const VERSION: u32 = 1;
 
 /// Motion photos are an image followed by an embedded MP4 video.

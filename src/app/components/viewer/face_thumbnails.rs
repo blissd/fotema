@@ -188,7 +188,7 @@ impl RelmGridItem for FaceGridItem {
 
         widgets.container.append(&pop);
 
-        group.register_for_widget(&root);
+        group.register_for_widget(root);
 
         let click = gtk::GestureClick::new();
         click.connect_released(move |_click, _, _, _| {
@@ -204,7 +204,7 @@ impl RelmGridItem for FaceGridItem {
             .person
             .as_ref()
             .and_then(|p| p.small_thumbnail_path.as_ref())
-            .unwrap_or_else(|| &self.face.thumbnail_path);
+            .unwrap_or(&self.face.thumbnail_path);
 
         let img = gdk::Texture::from_filename(thumbnail_path).ok();
         widgets.avatar.set_custom_image(img.as_ref());
@@ -337,7 +337,7 @@ impl SimpleAsyncComponent for FaceThumbnails {
                         .for_each(|(face, person)| {
                             let item = FaceGridItem {
                                 face: face.clone(),
-                                person: person,
+                                person,
                                 sender: sender.clone(),
                             };
 

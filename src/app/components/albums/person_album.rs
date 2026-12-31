@@ -241,7 +241,7 @@ impl SimpleComponent for PersonAlbum {
                     .or(person.small_thumbnail_path.as_ref());
 
                 if let Some(ref thumbnail_path) = thumbnail_path {
-                    let img = gdk::Texture::from_filename(&thumbnail_path).ok();
+                    let img = gdk::Texture::from_filename(thumbnail_path).ok();
                     self.avatar.set_custom_image(img.as_ref());
                 }
 

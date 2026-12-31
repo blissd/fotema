@@ -308,7 +308,7 @@ impl SimpleAsyncComponent for ViewOne {
                     set_icon_name: model.broken_status_icon_name(),
 
                     #[watch]
-                    set_description: model.broken_status_description().as_ref().map(|x| x.as_str()),
+                    set_description: model.broken_status_description().as_deref(),
 
                     #[watch]
                     set_visible: model.viewing == Viewing::Error,
@@ -626,7 +626,7 @@ impl SimpleAsyncComponent for ViewOne {
                     let total_ts = fotema_core::time::format_hhmmss(&TimeDelta::microseconds(
                         video.duration(),
                     ));
-                    self.video_timestamp = format!("{}/{}", current_ts, total_ts).into();
+                    self.video_timestamp = format!("{}/{}", current_ts, total_ts);
                 }
             }
             ViewOneInput::TranscodeAll => {

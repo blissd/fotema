@@ -154,7 +154,7 @@ impl Worker for VideoThumbnailTask {
     ) -> Self {
         Self {
             stop,
-            thumbnails_path: thumbnails_path.into(),
+            thumbnails_path,
             thumbnailer,
             repo,
             progress_monitor,

@@ -29,7 +29,7 @@ pub fn is_supported_picture(path: &Path) -> bool {
         }
     }
 
-    return false;
+    false
 }
 
 pub fn is_supported_video(path: &Path) -> bool {
@@ -43,7 +43,7 @@ pub fn is_supported_video(path: &Path) -> bool {
         }
     }
 
-    return false;
+    false
 }
 
 #[cfg(test)]

@@ -189,7 +189,7 @@ impl PhotoDetectFacesTask {
                 // an error but doesn't panic.
                 let result = block_on(async {
                     match detector_pool.get().await {
-                        Ok(mut detector) => detector.extract_faces(&candidate).await,
+                        Ok(mut detector) => detector.extract_faces(candidate).await,
                         Err(e) => Err(anyhow!("Failed to acquire face detector: {e:?}")),
                     }
                 })

@@ -161,7 +161,7 @@ impl Worker for PhotoThumbnailTask {
     ) -> Self {
         PhotoThumbnailTask {
             stop,
-            thumbnails_path: thumbnails_path.into(),
+            thumbnails_path,
             thumbnailer,
             repo,
             progress_monitor,

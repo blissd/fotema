@@ -25,7 +25,6 @@ use tracing::debug;
 //
 // 1. ???
 // 2. ???
-
 pub const VERSION: u32 = 2;
 
 pub fn from_path(path: &Path) -> Result<Metadata> {

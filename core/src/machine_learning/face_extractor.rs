@@ -101,12 +101,12 @@ pub struct FaceExtractorBuilder {
 impl FaceExtractorBuilder {
     pub fn new(base_path: &Path, thumbnailer: Thumbnailer) -> Result<FaceExtractorBuilder> {
         let faces_base_path = PathBuf::from(base_path).join("faces");
-        let _ = std::fs::create_dir_all(&faces_base_path)?;
+        std::fs::create_dir_all(&faces_base_path)?;
 
         let thumbnail_base_path = PathBuf::from(base_path)
             .join("face_thumbnails")
             .join("small");
-        let _ = std::fs::create_dir_all(&thumbnail_base_path)?;
+        std::fs::create_dir_all(&thumbnail_base_path)?;
 
         let env = ort::init().build()?;
 
@@ -265,7 +265,7 @@ impl FaceExtractor {
                 // 64x64 matches size in thumbnail list in picture view
                 let thumbnail_path = self
                     .thumbnail_base_path
-                    .join(format!("{}_{}.png", &thumbnail_hash, index));
+                    .join(format!("{}_{}.png", thumbnail_hash, index));
                 let _ = thumbnail.save(&thumbnail_path);
 
                 let bounds = Rect {
@@ -284,7 +284,7 @@ impl FaceExtractor {
 
                 let bounds_path = self
                     .faces_base_path
-                    .join(format!("{}_{}.png", &thumbnail_hash, index));
+                    .join(format!("{}_{}.png", thumbnail_hash, index));
                 let _ = bounds_img.save(&bounds_path);
 
                 Face {
