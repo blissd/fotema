@@ -31,7 +31,10 @@ impl VideoThumbnailer {
     /// Computes a preview for a video
     pub fn thumbnail(&self, path: &FlatpakPathBuf) -> Result<()> {
         if self.thumbnailer.is_failed(&path.host_path) {
-            anyhow::bail!("Failed thumbnail marker exists for {:?}", path.host_path);
+            anyhow::bail!(
+                "Failed thumbnail marker exists for {}",
+                path.host_path.display()
+            );
         }
 
         self.thumbnail_internal(path, ThumbnailSize::Large, ThumbnailQuality::High)
@@ -47,7 +50,10 @@ impl VideoThumbnailer {
         quality: ThumbnailQuality,
     ) -> Result<()> {
         if self.thumbnailer.is_failed(&path.host_path) {
-            anyhow::bail!("Failed thumbnail marker exists for {:?}", path.host_path);
+            anyhow::bail!(
+                "Failed thumbnail marker exists for {}",
+                path.host_path.display()
+            );
         }
 
         self.thumbnail_internal(path, size, quality)

@@ -43,6 +43,7 @@ unnecessary_wraps = "warn"
 unused_self = "warn"
 similar_names = "warn"
 manual_midpoint = "warn"
+unnecessary_debug_formatting = "warn"
 
 [lints]
 workspace = true

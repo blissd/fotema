@@ -27,7 +27,7 @@ pub fn get_thumbnail_path(
     size: ThumbnailSize,
 ) -> PathBuf {
     let file_uri = get_file_uri(host_path)
-        .unwrap_or_else(|e| panic!("Cannot URI-encode path {host_path:?}: {e}"));
+        .unwrap_or_else(|e| panic!("Cannot URI-encode path {}: {e}", host_path.display()));
     let file_uri_hash = hash::compute_hash(&file_uri);
     get_thumbnail_hash_output(thumbnails_base_dir, &file_uri_hash, size)
 }
@@ -154,7 +154,7 @@ pub fn get_failed_thumbnail_output(thumbnails_base_dir: &Path, hash: &str) -> Pa
 /// This uses the fails folder under the thumbnails cache.
 pub fn is_failed(thumbnails_base_dir: &Path, host_path: &Path) -> bool {
     let file_uri = get_file_uri(host_path)
-        .unwrap_or_else(|e| panic!("Cannot URI-encode path {host_path:?}: {e}"));
+        .unwrap_or_else(|e| panic!("Cannot URI-encode path {}: {e}", host_path.display()));
     let file_uri_hash = hash::compute_hash(&file_uri);
     let failed_path = get_failed_thumbnail_output(thumbnails_base_dir, &file_uri_hash);
     failed_path.exists()
