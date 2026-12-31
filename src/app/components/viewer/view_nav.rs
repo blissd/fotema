@@ -638,9 +638,9 @@ impl SimpleAsyncComponent for ViewNav {
                         .scroll_to(self.carousel_pages[1].widget(), false);
                 }
 
-                assert!(self.carousel_pages[0].widget() == &self.carousel.nth_page(0));
-                assert!(self.carousel_pages[1].widget() == &self.carousel.nth_page(1));
-                assert!(self.carousel_pages[2].widget() == &self.carousel.nth_page(2));
+                assert_eq!(self.carousel_pages[0].widget(), &self.carousel.nth_page(0));
+                assert_eq!(self.carousel_pages[1].widget(), &self.carousel.nth_page(1));
+                assert_eq!(self.carousel_pages[2].widget(), &self.carousel.nth_page(2));
 
                 debug!(
                     "len={}, post index={}, pos={}",

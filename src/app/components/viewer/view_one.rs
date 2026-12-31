@@ -339,7 +339,7 @@ impl SimpleAsyncComponent for ViewOne {
             image_info: None,
             visual_id: None,
             is_skipping_allowed: false,
-            video_timestamp: "".into(),
+            video_timestamp: String::new(),
             transcode_progress,
         };
 

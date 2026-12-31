@@ -169,7 +169,7 @@ impl FaceExtractor {
             let result = detector.detect(image.view().into_dyn());
             if let Ok(detected_faces) = result {
                 for f in detected_faces {
-                    faces.push((f, name.to_string()));
+                    faces.push((f, name.clone()));
                 }
             } else {
                 error!("Failed extracting faces with {name}: {:?}", result);
