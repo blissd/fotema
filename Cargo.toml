@@ -22,6 +22,7 @@ unsafe_code = "deny"
 pedantic = { level = "allow", priority = -1 }
 semicolon_if_nothing_returned = "warn"
 needless_pass_by_value = "warn"
+unused_unit = "warn"
 
 [lints]
 workspace = true
