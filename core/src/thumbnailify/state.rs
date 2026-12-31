@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn mark_done_is_noop_when_nothing_is_pending() {
         // And it is a harmless no-op when no entry exists.
-        let id = vid(3);
+        let id = vid(6);
         mark_done(&id);
         assert!(
             reserve(&id),
