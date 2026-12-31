@@ -57,7 +57,7 @@ impl Migrate {
 
         info!("Migrating {} faces", faces_to_migrate.len());
 
-        faces_to_migrate.into_iter().for_each(|f| {
+        for f in faces_to_migrate.into_iter() {
             let picture_path = self
                 .library_dir_base_path
                 .host_path
@@ -101,7 +101,7 @@ impl Migrate {
                 error!("Failed migrating face {:?}: {:?}", f.face_id, e);
                 e
             });
-        });
+        }
 
         let dir_to_delete = self.data_dir_base_path.join("photo_faces");
         let _ = std::fs::remove_dir_all(&dir_to_delete).map_err(|e| {

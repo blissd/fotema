@@ -156,9 +156,9 @@ impl Worker for PhotoRecognizeFacesTask {
     ) -> Self {
         PhotoRecognizeFacesTask {
             stop,
-            cache_dir,
             repo,
             progress_monitor,
+            cache_dir,
         }
     }
 

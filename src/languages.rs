@@ -56,9 +56,9 @@ pub fn loader() -> Result<FluentLanguageLoader, I18nEmbedError> {
     let all_languages: Vec<LanguageIdentifier> =
         all_languages.iter().map(|id| id.parse().unwrap()).collect();
 
-    all_languages
-        .iter()
-        .for_each(|lang| info!("Available language: {}", lang));
+    for lang in all_languages.iter() {
+        info!("Available language: {}", lang);
+    }
     loader.load_languages(&i18n_assets, &all_languages)?;
 
     let loader = loader.select_languages_negotiate(

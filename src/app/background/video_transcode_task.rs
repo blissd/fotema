@@ -119,9 +119,9 @@ impl Worker for VideoTranscodeTask {
     ) -> Self {
         Self {
             stop,
-            state,
             repo,
             transcoder,
+            state,
             progress_monitor,
         }
     }
