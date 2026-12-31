@@ -21,17 +21,11 @@ use fotema_core::people;
 use fotema_core::people::FaceDetectionCandidate;
 use fotema_core::photo;
 use fotema_core::photo::PhotoThumbnailer;
-use fotema_core::photo::PictureId;
 use fotema_core::thumbnailify::Thumbnailer;
 use fotema_core::thumbnailify::{ThumbnailQuality, ThumbnailSize};
 
 use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
 use deadpool::managed;
-
-#[derive(Debug)]
-enum PoolError {
-    Fail,
-}
 
 struct FaceDetectorPoolManager {
     face_extractor_builder: FaceExtractorBuilder,
@@ -59,7 +53,6 @@ type FaceDetectorPool = managed::Pool<FaceDetectorPoolManager>;
 #[derive(Debug)]
 pub enum PhotoDetectFacesTaskInput {
     DetectForAllPictures,
-    DetectForOnePicture(PictureId),
 }
 
 #[derive(Debug)]
@@ -87,17 +80,6 @@ pub struct PhotoDetectFacesTask {
 }
 
 impl PhotoDetectFacesTask {
-    fn detect_for_one(&self, sender: ComponentSender<Self>, picture_id: PictureId) -> Result<()> {
-        self.people_repo.delete_faces(picture_id)?;
-        let result = self.photo_repo.get_face_detection_candidate(&picture_id)?;
-        if let Some(candidate) = result {
-            let unprocessed = vec![candidate];
-            self.detect(sender, unprocessed)
-        } else {
-            Err(anyhow!("No file to scan"))
-        }
-    }
-
     fn detect_for_all(&self, sender: ComponentSender<Self>) -> Result<()> {
         let mut unprocessed: Vec<FaceDetectionCandidate> = self
             .photo_repo
@@ -276,19 +258,6 @@ impl Worker for PhotoDetectFacesTask {
                         error!("Failed to extract photo faces: {}", e);
                         // detect_for_all() failed before sending Completed;
                         // signal it anyway so the task queue keeps advancing.
-                        let _ = sender.output(PhotoDetectFacesTaskOutput::Completed);
-                    }
-                });
-            }
-
-            PhotoDetectFacesTaskInput::DetectForOnePicture(picture_id) => {
-                info!("Extracting faces for one picture...");
-                let this = self.clone();
-
-                // Avoid runtime panic from calling block_on
-                rayon::spawn(move || {
-                    if let Err(e) = this.detect_for_one(sender.clone(), picture_id) {
-                        error!("Failed to extract photo faces: {}", e);
                         let _ = sender.output(PhotoDetectFacesTaskOutput::Completed);
                     }
                 });

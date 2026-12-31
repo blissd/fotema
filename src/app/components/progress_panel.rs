@@ -9,7 +9,7 @@ use relm4::*;
 
 use std::sync::Arc;
 
-use super::progress_monitor::{MediaType, ProgressMonitor, TaskName, ThumbnailType};
+use super::progress_monitor::{ProgressMonitor, TaskName, ThumbnailType};
 use crate::fl;
 
 #[derive(Debug)]
@@ -66,11 +66,11 @@ impl SimpleComponent for ProgressPanel {
                 if count == 0 {
                     self.progress_bar.set_visible(true);
                     match task_name {
-                        TaskName::Enrich(MediaType::Photo) => {
+                        TaskName::EnrichPhoto => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-metadata-photos")));
                         }
-                        TaskName::Enrich(MediaType::Video) => {
+                        TaskName::EnrichVideo => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-metadata-videos")));
                         }

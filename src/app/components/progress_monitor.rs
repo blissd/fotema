@@ -4,13 +4,6 @@
 
 use relm4::Reducible;
 
-/// Media types
-#[derive(Debug, Clone, Copy)]
-pub enum MediaType {
-    Photo,
-    Video,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub enum ThumbnailType {
     Photo,
@@ -22,7 +15,8 @@ pub enum ThumbnailType {
 /// Note that some background tasks just have the banner and spinner.
 #[derive(Debug, Clone, Copy)]
 pub enum TaskName {
-    Enrich(MediaType),
+    EnrichPhoto,
+    EnrichVideo,
     Thumbnail(ThumbnailType),
     Transcode,
     MotionPhoto,
