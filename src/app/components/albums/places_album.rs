@@ -619,7 +619,7 @@ impl PlacesAlbum {
 
         {
             // if we get a stop message, then we are not dealing with a single-click.
-            click.connect_stopped(move |click| click.reset());
+            click.connect_stopped(gtk::GestureClick::reset);
         }
 
         frame.add_controller(click);
