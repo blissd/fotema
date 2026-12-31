@@ -46,7 +46,7 @@ impl Repository {
         con: Arc<Mutex<rusqlite::Connection>>,
     ) -> Result<Repository> {
         if !library_base_dir.sandbox_path.is_dir() {
-            bail!("{:?} is not a directory", library_base_dir);
+            bail!("{library_base_dir:?} is not a directory");
         }
 
         let repo = Repository {

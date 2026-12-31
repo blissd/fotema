@@ -593,7 +593,7 @@ impl ViewInfo {
             .map(|ref x| fotema_core::time::format_hhmmss(x));
 
         let dimensions = if let (Some(width), Some(height)) = (metadata.width, metadata.height) {
-            Some(format!("{} ⨉ {}", width, height))
+            Some(format!("{width} ⨉ {height}"))
         } else {
             None
         };

@@ -12,7 +12,7 @@ use tracing::debug;
 pub fn compute_hash(input: &str) -> String {
     debug!("Computing MD5 hash for input: {}", input);
     let digest = md5::compute(input.as_bytes());
-    let hash = format!("{:x}", digest);
+    let hash = format!("{digest:x}");
 
     debug!("MD5 hash for input={} is {}", input, hash);
     hash

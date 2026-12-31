@@ -28,8 +28,8 @@ impl Transcoder {
         let transcoded_path = {
             // Create a directory per 1000 videos
             let partition = (video_id.id() / 1000) as i32;
-            let partition = format!("{:0>4}", partition);
-            let file_name = format!("{}.mkv", video_id);
+            let partition = format!("{partition:0>4}");
+            let file_name = format!("{video_id}.mkv");
             self.base_path.join(partition).join(file_name)
         };
 

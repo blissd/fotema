@@ -265,7 +265,7 @@ impl FaceExtractor {
                 // 64x64 matches size in thumbnail list in picture view
                 let thumbnail_path = self
                     .thumbnail_base_path
-                    .join(format!("{}_{}.png", thumbnail_hash, index));
+                    .join(format!("{thumbnail_hash}_{index}.png"));
                 let _ = thumbnail.save(&thumbnail_path);
 
                 let bounds = Rect {
@@ -284,7 +284,7 @@ impl FaceExtractor {
 
                 let bounds_path = self
                     .faces_base_path
-                    .join(format!("{}_{}.png", thumbnail_hash, index));
+                    .join(format!("{thumbnail_hash}_{index}.png"));
                 let _ = bounds_img.save(&bounds_path);
 
                 Face {

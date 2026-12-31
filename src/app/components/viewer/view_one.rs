@@ -626,7 +626,7 @@ impl SimpleAsyncComponent for ViewOne {
                     let total_ts = fotema_core::time::format_hhmmss(&TimeDelta::microseconds(
                         video.duration(),
                     ));
-                    self.video_timestamp = format!("{}/{}", current_ts, total_ts);
+                    self.video_timestamp = format!("{current_ts}/{total_ts}");
                 }
             }
             ViewOneInput::TranscodeAll => {

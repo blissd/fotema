@@ -32,9 +32,9 @@ pub fn format_hhmmss(delta: &TimeDelta) -> String {
     let hours = (total_seconds / 60) / 60;
 
     if hours == 0 {
-        format!("{}:{:0>2}", minutes, seconds)
+        format!("{minutes}:{seconds:0>2}")
     } else {
-        format!("{}:{:0>2}:{:0>2}", hours, minutes, seconds)
+        format!("{hours}:{minutes:0>2}:{seconds:0>2}")
     }
 }
 
