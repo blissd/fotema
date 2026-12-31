@@ -243,7 +243,7 @@ pub fn get_file_uri(input: &Path) -> Result<String, ThumbnailError> {
     //});
     let canonical = PathBuf::from(input);
 
-    let url = Url::from_file_path(&canonical).map_err(|_| {
+    let url = Url::from_file_path(&canonical).map_err(|()| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "Failed to convert file path to URL",
