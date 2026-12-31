@@ -517,7 +517,7 @@ impl SimpleAsyncComponent for ViewOne {
                         let _ = sender.output(ViewOneOutput::ErrorShown(visual_id.clone()));
                     }
                     Viewing::None => {}
-                };
+                }
             }
             ViewOneInput::Hidden => {
                 info!("Hide");
