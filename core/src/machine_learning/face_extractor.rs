@@ -306,8 +306,8 @@ impl FaceExtractor {
         if let Some(ref landmarks) = f.landmarks {
             // If we have landmarks, then the first two are the right and left eyes.
             // Use the midpoint between the eyes as the centre of the thumbnail.
-            let x = (landmarks[0].0 + landmarks[1].0) / 2.0;
-            let y = (landmarks[0].1 + landmarks[1].1) / 2.0;
+            let x = f32::midpoint(landmarks[0].0, landmarks[1].0);
+            let y = f32::midpoint(landmarks[0].1, landmarks[1].1);
             (x, y)
         } else {
             let x = f.rect.x + (f.rect.width / 2.0);

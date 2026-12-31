@@ -179,8 +179,8 @@ impl DetectedFace {
     /// Computes the centre of a face.
     pub fn centre(&self) -> (f32, f32) {
         // Use the midpoint between the eyes as the centre of the thumbnail.
-        let x = (self.left_eye.0 + self.right_eye.0) / 2.0;
-        let y = (self.left_eye.1 + self.right_eye.1) / 2.0;
+        let x = f32::midpoint(self.left_eye.0, self.right_eye.0);
+        let y = f32::midpoint(self.left_eye.1, self.right_eye.1);
         (x, y)
     }
 

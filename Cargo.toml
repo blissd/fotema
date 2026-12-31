@@ -42,6 +42,7 @@ single_match_else = "warn"
 unnecessary_wraps = "warn"
 unused_self = "warn"
 similar_names = "warn"
+manual_midpoint = "warn"
 
 [lints]
 workspace = true
