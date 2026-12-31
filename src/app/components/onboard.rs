@@ -68,7 +68,7 @@ impl SimpleAsyncComponent for Onboard {
     }
 
     async fn init(
-        _: Self::Init,
+        (): Self::Init,
         root: Self::Root,
         _sender: AsyncComponentSender<Self>,
     ) -> AsyncComponentParts<Self> {

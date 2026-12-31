@@ -617,7 +617,7 @@ impl Runner {
                     .ready
                     .insert(visual.visual_id.clone());
             }
-            Err(_) => {
+            Err(()) => {
                 info!(
                     "Thumbnail failed for {:?} (in flight: {})",
                     visual.visual_id,

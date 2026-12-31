@@ -30,6 +30,7 @@ redundant_closure_for_method_calls = "warn"
 map_unwrap_or = "warn"
 manual_strip = "warn"
 manual_unwrap_or_default = "warn"
+ignored_unit_patterns = "warn"
 
 [lints]
 workspace = true
