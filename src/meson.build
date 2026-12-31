@@ -68,6 +68,10 @@ cargo_build = custom_target(
 # Run Rust unit tests via `cargo test`. Without this, flatpak-builder's
 # `run-tests: true` had nothing to execute: `meson test` ran an empty suite
 # and always passed, even when unit tests were failing.
+#
+# `verbose: true` streams cargo's output to the build log; without it meson
+# captures stdout and a failure shows only one line, hiding which test
+# failed and why.
 test(
   'cargo-test',
   cargo,
@@ -75,4 +79,5 @@ test(
   env: cargo_env,
   timeout: 1800,
   suite: 'rust',
+  verbose: true,
 )
