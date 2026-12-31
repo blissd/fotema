@@ -61,7 +61,7 @@ impl LibraryScanTask {
 
         sender
             .output(LibraryScanTaskOutput::Started)
-            .map_err(|e| format!("{:?}", e))?;
+            .map_err(|e| format!("{e:?}"))?;
 
         info!("Scanning file system for pictures...");
 
@@ -91,6 +91,6 @@ impl LibraryScanTask {
 
         sender
             .output(LibraryScanTaskOutput::Completed)
-            .map_err(|e| format!("{:?}", e))
+            .map_err(|e| format!("{e:?}"))
     }
 }

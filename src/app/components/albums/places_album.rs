@@ -579,7 +579,7 @@ impl PlacesAlbum {
         if count > 1 {
             // if there is a count then overlay the number in the bottom right corner.
             let label = gtk::Label::builder()
-                .label(format!("{}", count))
+                .label(format!("{count}"))
                 .css_classes(["map-thumbnail-label-text"])
                 .build();
 

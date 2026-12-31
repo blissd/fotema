@@ -40,7 +40,7 @@ pub fn get_thumbnail_hash_output(
     size: ThumbnailSize,
 ) -> PathBuf {
     let output_dir = thumbnails_base_dir.join(size.to_string());
-    let output_file = format!("{}.png", hash);
+    let output_file = format!("{hash}.png");
     let path = output_dir.join(output_file);
 
     debug!(
@@ -142,7 +142,7 @@ pub fn is_thumbnail_up_to_date(thumb_path: &Path, host_path: &Path) -> bool {
 pub fn get_failed_thumbnail_output(thumbnails_base_dir: &Path, hash: &str) -> PathBuf {
     // FIXME don't hardcode app-id.
     let fail_dir = thumbnails_base_dir.join("fail").join("app.fotema.Fotema");
-    let output_file = format!("{}.png", hash);
+    let output_file = format!("{hash}.png");
     let path = fail_dir.join(output_file);
 
     debug!(
