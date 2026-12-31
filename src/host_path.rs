@@ -33,12 +33,14 @@ fn translate_builder_path(sandbox_path: &Path, runtime_dir: Option<OsString>) ->
     sandbox_path
         .to_str()
         .and_then(|s| s.strip_prefix(BUILDER_DOC_PREFIX))
-        .map(|rest| {
-            PathBuf::from(runtime_dir.unwrap_or_default())
-                .join("doc")
-                .join(rest)
-        })
-        .unwrap_or_else(|| sandbox_path.to_path_buf())
+        .map_or_else(
+            || sandbox_path.to_path_buf(),
+            |rest| {
+                PathBuf::from(runtime_dir.unwrap_or_default())
+                    .join("doc")
+                    .join(rest)
+            },
+        )
 }
 
 /// Derive host path from sandbox document path.
