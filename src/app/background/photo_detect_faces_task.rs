@@ -102,6 +102,9 @@ impl PhotoDetectFacesTask {
         self.detect(sender, unprocessed)
     }
 
+    // `sender` and `unprocessed` are moved into spawned background
+    // closures and therefore must be owned here.
+    #[allow(clippy::needless_pass_by_value)]
     fn detect(
         &self,
         sender: ComponentSender<Self>,

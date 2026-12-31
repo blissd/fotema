@@ -835,7 +835,7 @@ impl Repository {
         Ok(result)
     }
 
-    pub fn migrate_update_face_paths(&mut self, mf: MigratedFace) -> Result<()> {
+    pub fn migrate_update_face_paths(&mut self, mf: &MigratedFace) -> Result<()> {
         let mut con = self.con.lock().unwrap();
         let tx = con.transaction()?;
 

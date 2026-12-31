@@ -540,6 +540,9 @@ struct Runner {
 }
 
 impl Runner {
+    // Takes ownership of the channel endpoint, which the runner drains until
+    // the scheduler drops its sender.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn run(&self, rx: crossbeam_channel::Receiver<Request>) {
         info!("Lazy thumbnail runner started");
         while let Ok(request) = rx.recv() {

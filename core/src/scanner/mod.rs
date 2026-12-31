@@ -40,7 +40,7 @@ impl Scanner {
             .inspect(Self::inspect_err)
             .filter_map(|e| e.ok()) // skip files we failed to read
             .filter(|x| x.path().is_file()) // only process files
-            .map(Self::to_scanned_file)
+            .map(|e| Self::to_scanned_file(&e))
             .filter_map(|e| e.ok()) // ignore any errors when reading images
             .for_each(func); // visit
     }
@@ -51,7 +51,7 @@ impl Scanner {
             .inspect_err(|e| error!("Failed walking: {:?}", e));
     }
 
-    fn to_scanned_file(entry: DirEntry) -> Result<ScannedFile> {
+    fn to_scanned_file(entry: &DirEntry) -> Result<ScannedFile> {
         // only process supported image types
         let path = entry.path();
 

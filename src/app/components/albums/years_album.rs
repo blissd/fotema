@@ -166,7 +166,7 @@ impl RelmGridItem for PhotoGridItem {
         self.thumb.bind(
             &widgets.picture,
             &self.edge_length,
-            self.thumbnailer.clone(),
+            &self.thumbnailer,
             self.visual.host_path(),
             NARROW_EDGE_LENGTH,
         );

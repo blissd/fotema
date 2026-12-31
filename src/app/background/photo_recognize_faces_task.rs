@@ -47,6 +47,9 @@ pub struct PhotoRecognizeFacesTask {
 }
 
 impl PhotoRecognizeFacesTask {
+    // `sender` is moved into a spawned background closure and therefore
+    // must be owned here.
+    #[allow(clippy::needless_pass_by_value)]
     fn recognize(&self, sender: ComponentSender<Self>) -> Result<()> {
         let start = std::time::Instant::now();
 

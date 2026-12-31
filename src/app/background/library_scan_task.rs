@@ -53,6 +53,9 @@ impl Worker for LibraryScanTask {
 }
 
 impl LibraryScanTask {
+    // `sender` is moved into a spawned background closure and therefore
+    // must be owned here.
+    #[allow(clippy::needless_pass_by_value)]
     fn scan_and_add(&mut self, sender: ComponentSender<Self>) -> std::result::Result<(), String> {
         let start = std::time::Instant::now();
 
