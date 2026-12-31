@@ -64,3 +64,15 @@ cargo_build = custom_target(
     'cp', 'src' / rust_target / meson.project_name(), '@OUTPUT@',
   ]
 )
+
+# Run Rust unit tests via `cargo test`. Without this, flatpak-builder's
+# `run-tests: true` had nothing to execute: `meson test` ran an empty suite
+# and always passed, even when unit tests were failing.
+test(
+  'cargo-test',
+  cargo,
+  args: ['test', '--workspace'] + cargo_options,
+  env: cargo_env,
+  timeout: 1800,
+  suite: 'rust',
+)

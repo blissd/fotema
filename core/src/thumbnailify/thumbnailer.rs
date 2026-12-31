@@ -64,7 +64,13 @@ impl Thumbnailer {
 
     /**
      * Compute thumbnail path, or sensible fallback if preferred size does not exist.
-     * If no thumbnails exist, then return preferred path pointing to absent file.
+     * If no thumbnails of any size exist, then return None.
+     *
+     * Fallback prefers the closest size at or above the request (downscaling a
+     * larger thumbnail looks crisp; upscaling a smaller one is blurry), and
+     * settles for smaller sizes only as a last resort. Callers that must not
+     * accept reduced quality should gate on `has_thumbnail` first, which is
+     * the exact-size predicate used to decide whether to generate.
      */
     pub fn nearest_thumbnail(&self, hash: &str, size: ThumbnailSize) -> Option<PathBuf> {
         let preferred = file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size);
@@ -275,4 +281,179 @@ fn fast_image_to_dynamic(img: &Image) -> Result<DynamicImage, ThumbnailError> {
     )?;
 
     Ok(DynamicImage::ImageRgba8(buffer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::thumbnailify::sizes::ThumbnailSize;
+
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/test")
+            .join(name)
+    }
+
+    /// Generates a thumbnail for a fixture into a fresh temp dir and returns
+    /// (generated thumbnail dynamic image, thumbnails base dir, FlatpakPathBuf).
+    fn generate_normal(name: &str) -> (DynamicImage, PathBuf, FlatpakPathBuf) {
+        let base = tempfile::tempdir().unwrap();
+        let host_path = fixture(name);
+        let sandbox_path = host_path.clone();
+        let path = FlatpakPathBuf {
+            host_path: host_path.clone(),
+            sandbox_path,
+        };
+
+        let src = image::open(&host_path).unwrap();
+        let thumb = generate_thumbnail(
+            base.path(),
+            &path,
+            ThumbnailSize::Normal,
+            ThumbnailQuality::Normal,
+            src.clone(),
+        )
+        .unwrap();
+
+        (thumb, base.keep(), path)
+    }
+
+    #[test]
+    fn generate_thumbnail_writes_xdg_path_with_metadata() {
+        let (_img, base, path) = generate_normal("Dog.jpg");
+
+        let expected = file::get_thumbnail_path(&base, &path.host_path, ThumbnailSize::Normal);
+        assert!(expected.exists(), "thumbnail missing at {:?}", expected);
+
+        // Dimensions must not exceed the requested size on the longest edge.
+        let decoded = image::open(&expected).unwrap();
+        assert!(decoded.width().max(decoded.height()) <= ThumbnailSize::Normal.to_dimension());
+
+        // XDG standard text chunks must be embedded.
+        let png_file = fs::File::open(&expected).unwrap();
+        let decoder = png::Decoder::new(std::io::BufReader::new(png_file));
+        let reader = decoder.read_info().unwrap();
+        let chunks: Vec<_> = reader.info().uncompressed_latin1_text.clone();
+        assert!(
+            chunks.iter().any(|c| c.keyword == "Thumb::URI"),
+            "missing Thumb::URI"
+        );
+        assert!(
+            chunks.iter().any(|c| c.keyword == "Thumb::Size"),
+            "missing Thumb::Size"
+        );
+        assert!(
+            chunks.iter().any(|c| c.keyword == "Thumb::MTime"),
+            "missing Thumb::MTime"
+        );
+    }
+
+    #[test]
+    fn cached_thumbnail_is_not_regenerated_while_up_to_date() {
+        let (_img, base, path) = generate_normal("Dog.jpg");
+
+        // A second generation finds the existing, up-to-date thumbnail and
+        // short-circuits. It must succeed and not corrupt the cached file.
+        let src = image::open(&path.host_path).unwrap();
+        let before = fs::metadata(file::get_thumbnail_path(
+            &base,
+            &path.host_path,
+            ThumbnailSize::Normal,
+        ))
+        .unwrap()
+        .modified()
+        .unwrap();
+        let _ = generate_thumbnail(
+            &base,
+            &path,
+            ThumbnailSize::Normal,
+            ThumbnailQuality::Normal,
+            src,
+        )
+        .unwrap();
+        let after = fs::metadata(file::get_thumbnail_path(
+            &base,
+            &path.host_path,
+            ThumbnailSize::Normal,
+        ))
+        .unwrap()
+        .modified()
+        .unwrap();
+
+        assert_eq!(before, after, "cached thumbnail should not be rewritten");
+    }
+
+    #[test]
+    fn nearest_thumbnail_falls_back_to_larger_sizes() {
+        let (_img, base, path) = generate_normal("Dog.jpg");
+        let hash = path.thumbnail_hash();
+
+        let tb = Thumbnailer::build(&base);
+
+        // Only Normal was generated; requesting Small falls back to it.
+        assert_eq!(
+            tb.nearest_thumbnail(&hash, ThumbnailSize::Small),
+            Some(get_thumbnail_hash_output(
+                &base,
+                &hash,
+                ThumbnailSize::Normal
+            ))
+        );
+
+        // Exactly-generated size resolves directly.
+        assert_eq!(
+            tb.nearest_thumbnail(&hash, ThumbnailSize::Normal),
+            Some(get_thumbnail_hash_output(
+                &base,
+                &hash,
+                ThumbnailSize::Normal
+            ))
+        );
+
+        // Requesting a size when a different size exists still falls back.
+        assert_eq!(
+            tb.nearest_thumbnail(&hash, ThumbnailSize::XXLarge),
+            Some(get_thumbnail_hash_output(
+                &base,
+                &hash,
+                ThumbnailSize::Normal
+            ))
+        );
+
+        // Only when no thumbnail of any size exists does it return None.
+        let empty_base = tempfile::tempdir().unwrap().keep();
+        let tb_empty = Thumbnailer::build(&empty_base);
+        assert_eq!(
+            tb_empty.nearest_thumbnail(&hash, ThumbnailSize::XXLarge),
+            None
+        );
+    }
+
+    #[test]
+    fn has_thumbnail_is_exact_not_fuzzy() {
+        let (_img, base, path) = generate_normal("Dog.jpg");
+        let hash = path.thumbnail_hash();
+        let tb = Thumbnailer::build(&base);
+
+        assert!(tb.has_thumbnail(&hash, ThumbnailSize::Normal));
+        // Exists only via fallback, so exact check must be false.
+        assert!(!tb.has_thumbnail(&hash, ThumbnailSize::Small));
+        assert!(!tb.has_thumbnail(&hash, ThumbnailSize::XXLarge));
+    }
+
+    #[test]
+    fn failed_thumbnail_marker_round_trip() {
+        let base = tempfile::tempdir().unwrap();
+        let host_path = fixture("Dog.jpg");
+        let path = FlatpakPathBuf {
+            host_path: host_path.clone(),
+            sandbox_path: host_path.clone(),
+        };
+        let tb = Thumbnailer::build(base.path());
+
+        assert!(!tb.is_failed(&path.host_path));
+        tb.write_failed_thumbnail(&path).unwrap();
+        assert!(tb.is_failed(&path.host_path));
+    }
 }
