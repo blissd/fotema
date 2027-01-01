@@ -219,6 +219,9 @@ impl SimpleAsyncComponent for ViewNav {
         }
     }
 
+    // Linear wiring of the overlay, gesture controllers, and bindings; not
+    // easily divided into cohesive helpers, so it stays as one sequence.
+    #[allow(clippy::too_many_lines)]
     async fn init(
         (state, transcode_progress_monitor, layout_state, people_repo): Self::Init,
         root: Self::Root,
@@ -424,6 +427,9 @@ impl SimpleAsyncComponent for ViewNav {
         AsyncComponentParts { model, widgets }
     }
 
+    // One arm per view-nav event; swipe and zoom event handling dominates.
+    // Splitting would scatter closely related gesture logic, so left long.
+    #[allow(clippy::too_many_lines)]
     async fn update(&mut self, msg: Self::Input, sender: AsyncComponentSender<Self>) {
         match msg {
             ViewNavInput::Hidden => {
