@@ -781,8 +781,20 @@ impl SimpleAsyncComponent for App {
                 PreferencesOutput::ProcessMotionPhotos => AppMsg::ProcessMotionPhotos,
             });
 
-        let (picture_navigation_view, main_navigation, main_stack, header_bar, spinner, banner) =
-            create_main_widgets();
+        let picture_navigation_view = adw::NavigationView::builder().build();
+
+        let main_navigation = adw::OverlaySplitView::builder().build();
+
+        let main_stack = gtk::Stack::new();
+
+        let header_bar = adw::HeaderBar::new();
+
+        let spinner = adw::Spinner::builder().visible(false).build();
+
+        let banner = adw::Banner::builder()
+            .button_label(fl!("banner-button-stop", "label"))
+            .tooltip_text(fl!("banner-button-stop", "tooltip"))
+            .build();
 
         let model = Self {
             adaptive_layout,
@@ -1365,42 +1377,6 @@ fn init_folders_album(
         .subscribe(album.sender(), |layout| FoldersAlbumInput::Adapt(*layout));
 
     album
-}
-
-/// Creates the main window chrome widgets: the picture navigation view, the
-/// overlay navigation, the main stack, header bar, spinner, and banner.
-#[allow(clippy::type_complexity)]
-fn create_main_widgets() -> (
-    adw::NavigationView,
-    adw::OverlaySplitView,
-    gtk::Stack,
-    adw::HeaderBar,
-    adw::Spinner,
-    adw::Banner,
-) {
-    let picture_navigation_view = adw::NavigationView::builder().build();
-
-    let main_navigation = adw::OverlaySplitView::builder().build();
-
-    let main_stack = gtk::Stack::new();
-
-    let header_bar = adw::HeaderBar::new();
-
-    let spinner = adw::Spinner::builder().visible(false).build();
-
-    let banner = adw::Banner::builder()
-        .button_label(fl!("banner-button-stop", "label"))
-        .tooltip_text(fl!("banner-button-stop", "tooltip"))
-        .build();
-
-    (
-        picture_navigation_view,
-        main_navigation,
-        main_stack,
-        header_bar,
-        spinner,
-        banner,
-    )
 }
 
 /// Registers the window-level actions (About and Preferences dialogs).
