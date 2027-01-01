@@ -70,7 +70,7 @@ impl SimpleAsyncComponent for Onboard {
     async fn init(
         (): Self::Init,
         root: Self::Root,
-        _sender: AsyncComponentSender<Self>,
+        sender: AsyncComponentSender<Self>,
     ) -> AsyncComponentParts<Self> {
         let widgets = view_output!();
 

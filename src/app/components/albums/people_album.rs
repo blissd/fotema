@@ -196,7 +196,7 @@ impl SimpleComponent for PeopleAlbum {
 
     fn init(
         (repo, active_view, settings_state): Self::Init,
-        _root: Self::Root,
+        root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         settings_state.subscribe(sender.input_sender(), |_| PeopleAlbumInput::SettingsChanged);

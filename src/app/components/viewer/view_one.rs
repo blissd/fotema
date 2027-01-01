@@ -320,7 +320,7 @@ impl SimpleAsyncComponent for ViewOne {
     async fn init(
         transcode_progress_monitor: Self::Init,
         root: Self::Root,
-        _sender: AsyncComponentSender<Self>,
+        sender: AsyncComponentSender<Self>,
     ) -> AsyncComponentParts<Self> {
         let picture = gtk::Picture::new();
 
