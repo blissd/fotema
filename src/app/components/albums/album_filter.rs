@@ -71,7 +71,6 @@ impl AlbumFilter {
 mod tests {
     use super::*;
 
-    use fotema_core::thumbnailify;
     use std::path::PathBuf;
 
     fn visual(is_selfie: bool, is_live_photo: bool, is_video: bool) -> Visual {

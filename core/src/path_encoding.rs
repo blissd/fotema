@@ -44,7 +44,7 @@ mod tests {
     #[test]
     fn encode() {
         let path = Path::new("this/is/a/path.jpg");
-        let path_b64 = to_base64(&path);
+        let path_b64 = to_base64(path);
 
         assert_eq!("dGhpcy9pcy9hL3BhdGguanBn".to_string(), path_b64);
 
