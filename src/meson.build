@@ -81,3 +81,17 @@ test(
   suite: 'rust',
   verbose: true,
 )
+
+# Gate clippy in CI: any warning (rustc or clippy) fails the build, keeping
+# adopted lints adopted. Reuses cargo_env so the sandboxed flatpak build uses
+# the vendored dependency sources. Shares the target dir, so most artifacts
+# are reused from the cargo-test run in the same suite.
+test(
+  'cargo-clippy',
+  cargo,
+  args: ['clippy', '--workspace'] + cargo_options + ['--', '-D', 'warnings'],
+  env: cargo_env,
+  timeout: 1800,
+  suite: 'rust',
+  verbose: true,
+)
