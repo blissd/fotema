@@ -353,138 +353,14 @@ impl SimpleAsyncComponent for ViewOne {
             ViewOneInput::Load(visual) => {
                 info!("Load visual {}", visual.visual_id);
 
-                let visual_sandbox_path = visual.sandbox_path();
-
-                self.viewing = Viewing::None;
-                self.audio = Audio::None;
-                self.playback = Playback::None;
-                self.broken = Broken::None;
-                self.is_skipping_allowed = false;
-                self.visual_id = None;
-
-                if !visual_sandbox_path.exists() {
-                    self.viewing = Viewing::Error;
-                    self.broken = Broken::MissingInFileSystem(visual.path().clone());
+                if !self.prepare_load(&visual) {
                     return;
                 }
 
-                self.picture.set_paintable(None::<&gdk::Paintable>);
-                self.video = None;
-                self.image_info = None;
-
-                self.visual_id = Some(visual.visual_id.clone());
-
-                // clear orientation transformation css classes
-                for orient in PictureOrientation::iter() {
-                    self.picture.remove_css_class(orient.as_ref());
-                }
-
                 if visual.is_photo_only() {
-                    self.viewing = Viewing::Photo;
-
-                    // Apply a CSS transformation to respect the EXIF orientation
-                    // NOTE: don't use Glycin to apply the transformation here because it is
-                    // too slow.
-                    let orientation = visual
-                        .picture_orientation
-                        .unwrap_or(PictureOrientation::North);
-                    self.picture.add_css_class(orientation.as_ref());
-
-                    let file = gio::File::for_path(visual_sandbox_path);
-
-                    let mut loader = glycin::Loader::new(file);
-                    loader.apply_transformations(false);
-
-                    let image = loader.load().await;
-
-                    let Ok(mut image) = image else {
-                        event!(Level::ERROR, "Failed loading image: {:?}", image);
-                        self.viewing = Viewing::Error;
-                        self.broken = Broken::Failed;
-                        return;
-                    };
-
-                    let frame = image.next_frame().await;
-                    let Ok(frame) = frame else {
-                        event!(Level::ERROR, "Failed getting image frame: {:?}", frame);
-                        self.viewing = Viewing::Error;
-                        self.broken = Broken::Failed;
-                        return;
-                    };
-
-                    self.image_info = Some(image.details().clone());
-
-                    let texture = frame.texture();
-                    self.picture.set_paintable(Some(&texture));
+                    self.load_photo(&visual).await;
                 } else {
-                    // video or motion photo
-                    let is_transcoded = visual
-                        .video_transcoded_path
-                        .as_ref()
-                        .is_some_and(|x| x.exists());
-                    let is_transcode_required =
-                        visual.is_transcode_required.is_some_and(|x| x) && !is_transcoded;
-
-                    if is_transcode_required {
-                        self.viewing = Viewing::Transcode;
-                    } else {
-                        // if a video is transcoded then the rotation transformation will
-                        // already have been applied.
-                        //
-                        // From GNOME 49 onwards it appears we don't have to apply
-                        // an orientation to videos.
-
-                        let video_path = visual
-                            .video_transcoded_path
-                            .clone()
-                            .filter(|x| x.exists())
-                            .or_else(|| visual.video_path.clone().map(|p| p.sandbox_path))
-                            .filter(|x| x.exists())
-                            .or_else(|| visual.motion_photo_video_path.clone())
-                            .expect("must have video path");
-
-                        debug!("Video path is: {:?}", video_path);
-
-                        let video = gtk::MediaFile::for_filename(video_path);
-                        if visual.is_motion_photo() {
-                            debug!("Is a motion photo");
-                            self.viewing = Viewing::MotionPhoto;
-
-                            self.playback = Playback::Playing;
-                            video.set_loop(true);
-
-                            self.audio = Audio::Muted;
-                            video.set_muted(true);
-                        } else {
-                            self.viewing = Viewing::Video;
-
-                            self.playback = Playback::Paused;
-                            video.set_loop(false);
-
-                            // Instead of video.set_muted(false), we must mute and then
-                            // send a message to unmute. This seems to work around the problem
-                            // of videos staying muted after viewing muting and unmuting.
-                            self.audio = Audio::Muted;
-                            video.set_muted(true);
-                            sender.input(ViewOneInput::MuteToggle);
-
-                            let sender1 = sender.clone();
-                            let sender2 = sender.clone();
-                            let sender3 = sender.clone();
-                            video.connect_ended_notify(move |_| {
-                                sender1.input(ViewOneInput::VideoEnded);
-                            });
-                            video.connect_timestamp_notify(move |_| {
-                                sender2.input(ViewOneInput::VideoTimestamp);
-                            });
-                            video.connect_prepared_notify(move |_| {
-                                sender3.input(ViewOneInput::VideoPrepared);
-                            });
-                        }
-
-                        self.video = Some(video);
-                        self.picture.set_paintable(self.video.as_ref());
-                    }
+                    self.load_video(&visual, &sender).await;
                 }
             }
             ViewOneInput::View => {
@@ -521,26 +397,7 @@ impl SimpleAsyncComponent for ViewOne {
             }
             ViewOneInput::Hidden => {
                 info!("Hide");
-                if let Some(video) = self.video.as_ref() {
-                    debug!("Pausing video");
-                    if video.is_ended() {
-                        video.seek(0);
-
-                        // I'd like to just set the play_button icon to pause-symbolic and
-                        // play the video. However, if we just call play, then the play button icon
-                        // doesn't update and stays as the replay icon.
-                        //
-                        // Playing, pausing, and sending a new message seems
-                        // to work around that.
-                        video.play();
-                        video.pause();
-                        self.playback = Playback::Paused;
-                        sender.input(ViewOneInput::PlayToggle);
-                    } else if video.is_playing() {
-                        self.playback = Playback::Paused;
-                        video.pause();
-                    }
-                }
+                Self::pause_on_hide(&mut self.playback, self.video.as_ref(), &sender);
             }
             ViewOneInput::VideoPrepared => {
                 // Video details, like duration, aren't available until the video
@@ -564,55 +421,17 @@ impl SimpleAsyncComponent for ViewOne {
             }
             ViewOneInput::PlayToggle => {
                 if let Some(ref video) = self.video {
-                    if video.is_ended() {
-                        video.seek(0);
-
-                        // I'd like to just set the play_button icon to pause-symbolic and
-                        // play the video. However, if we just call play, then the play button icon
-                        // doesn't update and stays as the replay icon.
-                        //
-                        // Playing, pausing, and sending a new message seems
-                        // to work around that.
-                        video.play();
-                        video.pause();
-                        self.playback = Playback::Ended;
-                        sender.input(ViewOneInput::PlayToggle);
-                    } else if video.is_playing() {
-                        self.playback = Playback::Paused;
-                        video.pause();
-                    } else {
-                        // is paused
-                        self.playback = Playback::Playing;
-                        video.play();
-                    }
+                    Self::toggle_playback(&mut self.playback, video, &sender);
                 }
             }
             ViewOneInput::SkipBackwards => {
                 if let Some(ref video) = self.video {
-                    let ts = video.timestamp();
-                    if video.is_ended() {
-                        video.seek(video.duration() - TEN_SECS_IN_MICROS);
-                        video.play();
-                        video.pause();
-                        self.playback = Playback::Ended;
-                        sender.input(ViewOneInput::PlayToggle);
-                    } else if ts < TEN_SECS_IN_MICROS {
-                        video.seek(0);
-                    } else {
-                        video.seek(ts - TEN_SECS_IN_MICROS);
-                    }
+                    Self::skip_backwards(&mut self.playback, video, &sender);
                 }
             }
             ViewOneInput::SkipForward => {
                 if let Some(ref video) = self.video {
-                    let mut ts = video.timestamp();
-                    if ts + TEN_SECS_IN_MICROS >= video.duration() {
-                        ts = video.duration();
-                        video.stream_ended();
-                    } else {
-                        ts += TEN_SECS_IN_MICROS;
-                    }
-                    video.seek(ts);
+                    Self::skip_forward(video);
                 }
             }
             ViewOneInput::VideoEnded => {
@@ -638,6 +457,251 @@ impl SimpleAsyncComponent for ViewOne {
 }
 
 impl ViewOne {
+    /// Clears the viewing/playback/audio state ahead of loading a visual, and
+    /// marks the visual as loaded. Returns false (with state set to
+    /// `Viewing::Error`) if the visual's file is missing.
+    fn prepare_load(&mut self, visual: &Visual) -> bool {
+        let visual_sandbox_path = visual.sandbox_path();
+
+        self.reset_load_state();
+
+        if !visual_sandbox_path.exists() {
+            self.viewing = Viewing::Error;
+            self.broken = Broken::MissingInFileSystem(visual.path().clone());
+            return false;
+        }
+
+        self.picture.set_paintable(None::<&gdk::Paintable>);
+        self.video = None;
+        self.image_info = None;
+
+        self.visual_id = Some(visual.visual_id.clone());
+
+        // clear orientation transformation css classes
+        for orient in PictureOrientation::iter() {
+            self.picture.remove_css_class(orient.as_ref());
+        }
+
+        true
+    }
+
+    /// Clears the viewing/playback/audio state ahead of loading a visual.
+    fn reset_load_state(&mut self) {
+        self.viewing = Viewing::None;
+        self.audio = Audio::None;
+        self.playback = Playback::None;
+        self.broken = Broken::None;
+        self.is_skipping_allowed = false;
+        self.visual_id = None;
+    }
+
+    /// Pauses playback when the viewer is hidden. If playback ended, restarts
+    /// the video at the beginning so the next viewing starts fresh.
+    fn pause_on_hide(
+        playback: &mut Playback,
+        video: Option<&gtk::MediaFile>,
+        sender: &AsyncComponentSender<Self>,
+    ) {
+        if let Some(video) = video {
+            debug!("Pausing video");
+            if video.is_ended() {
+                video.seek(0);
+
+                // I'd like to just set the play_button icon to pause-symbolic and
+                // play the video. However, if we just call play, then the play button icon
+                // doesn't update and stays as the replay icon.
+                //
+                // Playing, pausing, and sending a new message seems
+                // to work around that.
+                video.play();
+                video.pause();
+                *playback = Playback::Paused;
+                sender.input(ViewOneInput::PlayToggle);
+            } else if video.is_playing() {
+                *playback = Playback::Paused;
+                video.pause();
+            }
+        }
+    }
+
+    /// Toggles playback: restarting if ended, pausing if playing, otherwise
+    /// resuming.
+    fn toggle_playback(
+        playback: &mut Playback,
+        video: &gtk::MediaFile,
+        sender: &AsyncComponentSender<Self>,
+    ) {
+        if video.is_ended() {
+            video.seek(0);
+
+            // I'd like to just set the play_button icon to pause-symbolic and
+            // play the video. However, if we just call play, then the play button icon
+            // doesn't update and stays as the replay icon.
+            //
+            // Playing, pausing, and sending a new message seems
+            // to work around that.
+            video.play();
+            video.pause();
+            *playback = Playback::Ended;
+            sender.input(ViewOneInput::PlayToggle);
+        } else if video.is_playing() {
+            *playback = Playback::Paused;
+            video.pause();
+        } else {
+            // is paused
+            *playback = Playback::Playing;
+            video.play();
+        }
+    }
+
+    /// Seeks backwards 10 seconds. If playback ended, restarts the video just
+    /// before its end instead.
+    fn skip_backwards(
+        playback: &mut Playback,
+        video: &gtk::MediaFile,
+        sender: &AsyncComponentSender<Self>,
+    ) {
+        let ts = video.timestamp();
+        if video.is_ended() {
+            video.seek(video.duration() - TEN_SECS_IN_MICROS);
+            video.play();
+            video.pause();
+            *playback = Playback::Ended;
+            sender.input(ViewOneInput::PlayToggle);
+        } else if ts < TEN_SECS_IN_MICROS {
+            video.seek(0);
+        } else {
+            video.seek(ts - TEN_SECS_IN_MICROS);
+        }
+    }
+
+    /// Seeks forwards 10 seconds, ending the stream if that would pass the
+    /// video's duration.
+    fn skip_forward(video: &gtk::MediaFile) {
+        let mut ts = video.timestamp();
+        if ts + TEN_SECS_IN_MICROS >= video.duration() {
+            ts = video.duration();
+            video.stream_ended();
+        } else {
+            ts += TEN_SECS_IN_MICROS;
+        }
+        video.seek(ts);
+    }
+
+    /// Loads a photo via glycin and applies the EXIF orientation via CSS.
+    /// Sets state to `Viewing::Error` on failure.
+    async fn load_photo(&mut self, visual: &Visual) {
+        self.viewing = Viewing::Photo;
+
+        // Apply a CSS transformation to respect the EXIF orientation
+        // NOTE: don't use Glycin to apply the transformation here because it is
+        // too slow.
+        let orientation = visual
+            .picture_orientation
+            .unwrap_or(PictureOrientation::North);
+        self.picture.add_css_class(orientation.as_ref());
+
+        let file = gio::File::for_path(visual.sandbox_path());
+
+        let mut loader = glycin::Loader::new(file);
+        loader.apply_transformations(false);
+
+        let image = loader.load().await;
+
+        let Ok(mut image) = image else {
+            event!(Level::ERROR, "Failed loading image: {:?}", image);
+            self.viewing = Viewing::Error;
+            self.broken = Broken::Failed;
+            return;
+        };
+
+        let frame = image.next_frame().await;
+        let Ok(frame) = frame else {
+            event!(Level::ERROR, "Failed getting image frame: {:?}", frame);
+            self.viewing = Viewing::Error;
+            self.broken = Broken::Failed;
+            return;
+        };
+
+        self.image_info = Some(image.details().clone());
+
+        let texture = frame.texture();
+        self.picture.set_paintable(Some(&texture));
+    }
+
+    /// Sets up a video or motion photo. If transcoding is required, sets state
+    /// to `Viewing::Transcode` and skips playback wiring.
+    async fn load_video(&mut self, visual: &Visual, sender: &AsyncComponentSender<Self>) {
+        let is_transcoded = visual
+            .video_transcoded_path
+            .as_ref()
+            .is_some_and(|x| x.exists());
+        let is_transcode_required =
+            visual.is_transcode_required.is_some_and(|x| x) && !is_transcoded;
+
+        if is_transcode_required {
+            self.viewing = Viewing::Transcode;
+            return;
+        }
+
+        // if a video is transcoded then the rotation transformation will
+        // already have been applied.
+        //
+        // From GNOME 49 onwards it appears we don't have to apply
+        // an orientation to videos.
+
+        let video_path = visual
+            .video_transcoded_path
+            .clone()
+            .filter(|x| x.exists())
+            .or_else(|| visual.video_path.clone().map(|p| p.sandbox_path))
+            .filter(|x| x.exists())
+            .or_else(|| visual.motion_photo_video_path.clone())
+            .expect("must have video path");
+
+        debug!("Video path is: {:?}", video_path);
+
+        let video = gtk::MediaFile::for_filename(video_path);
+        if visual.is_motion_photo() {
+            debug!("Is a motion photo");
+            self.viewing = Viewing::MotionPhoto;
+
+            self.playback = Playback::Playing;
+            video.set_loop(true);
+
+            self.audio = Audio::Muted;
+            video.set_muted(true);
+        } else {
+            self.viewing = Viewing::Video;
+
+            self.playback = Playback::Paused;
+            video.set_loop(false);
+
+            // Instead of video.set_muted(false), we must mute and then
+            // send a message to unmute. This seems to work around the problem
+            // of videos staying muted after viewing muting and unmuting.
+            self.audio = Audio::Muted;
+            video.set_muted(true);
+            sender.input(ViewOneInput::MuteToggle);
+
+            let sender1 = sender.clone();
+            let sender2 = sender.clone();
+            let sender3 = sender.clone();
+            video.connect_ended_notify(move |_| {
+                sender1.input(ViewOneInput::VideoEnded);
+            });
+            video.connect_timestamp_notify(move |_| {
+                sender2.input(ViewOneInput::VideoTimestamp);
+            });
+            video.connect_prepared_notify(move |_| {
+                sender3.input(ViewOneInput::VideoPrepared);
+            });
+        }
+
+        self.video = Some(video);
+        self.picture.set_paintable(self.video.as_ref());
+    }
+
     fn play_button_icon_name(&self) -> &str {
         match self.playback {
             Playback::Playing => "pause-symbolic",

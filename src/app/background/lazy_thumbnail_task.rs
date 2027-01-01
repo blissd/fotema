@@ -236,101 +236,10 @@ impl Worker for LazyThumbnailTask {
             {
                 info!("Configuring lazy thumbnail task: {:?}", library_base_dir);
 
-                let data_dir = glib::user_data_dir().join(APP_ID);
-                let _ = std::fs::create_dir_all(&data_dir);
-
-                let cache_dir = glib::user_cache_dir().join(APP_ID);
-                let _ = std::fs::create_dir_all(&cache_dir);
-
-                // The library base directory may not exist yet (e.g. first run,
-                // or the Pictures portal isn't mounted). Bail out quietly;
-                // a later Configure with a valid directory will set things up.
-                let photo_repo = match fotema_core::photo::Repository::open(
-                    &library_base_dir,
-                    &cache_dir,
-                    &data_dir,
-                    self.con.clone(),
-                ) {
-                    Ok(repo) => repo,
-                    Err(err) => {
-                        error!(
-                            "Failed to open photo repository for lazy thumbnails: {:?}",
-                            err
-                        );
-                        return;
-                    }
-                };
-
-                let video_repo = match fotema_core::video::Repository::open(
-                    &library_base_dir,
-                    &cache_dir,
-                    &data_dir,
-                    self.con.clone(),
-                ) {
-                    Ok(repo) => repo,
-                    Err(err) => {
-                        error!(
-                            "Failed to open video repository for lazy thumbnails: {:?}",
-                            err
-                        );
-                        return;
-                    }
-                };
-
-                // Open the photo and video repositories BEFORE latching the
-                // new configuration or creating the bounded work queue shared
-                // with the runner threads. If either open fails (e.g. a
-                // transient error while the library directory is being
-                // swapped), self.library_base_dir stays None and the previous
-                // configuration is untouched, so a subsequent Configure
-                // message can retry the whole setup from a clean slate
-                // instead of a half-initialised runner pool.
-                self.library_base_dir = Some(library_base_dir);
-                self.pending.clear();
-
-                let (work_tx, work_rx) = crossbeam_channel::bounded::<Request>(QUEUE_CAPACITY);
-                let (completion_tx, completion_rx) = crossbeam_channel::bounded::<()>(64);
-
-                let runner = Arc::new(Runner {
-                    thumbnail_state: self.thumbnail_state.clone(),
-                    in_flight: Arc::new(AtomicUsize::new(0)),
-                    photo_thumbnailer: self.photo_thumbnailer.clone(),
-                    photo_repo,
-                    video_thumbnailer: self.video_thumbnailer.clone(),
-                    video_repo,
-                    completion_tx: completion_tx.clone(),
-                    epoch: self.current_epoch.clone(),
-                });
-
-                // Translate completion notifications into component inputs so
-                // the scheduler re-drains after every finished generation.
-                let sender = self.sender.clone();
-                thread::Builder::new()
-                    .name("lazy_thumbnail_completion".to_owned())
-                    .spawn(move || {
-                        while let Ok(()) = completion_rx.recv() {
-                            sender.input(LazyThumbnailTaskInput::Completed);
-                        }
-                    })
-                    .expect("Failed to spawn lazy thumbnail completion relay");
-
-                for _ in 0..parallelism() {
-                    let runner = runner.clone();
-                    let rx = work_rx.clone();
-                    thread::Builder::new()
-                        .name("lazy_thumbnail".to_owned())
-                        .spawn(move || {
-                            lower_priority();
-                            runner.run(rx);
-                        })
-                        .expect("Failed to spawn lazy thumbnail runner");
+                if let Some((photo_repo, video_repo)) = self.configure_libraries(&library_base_dir)
+                {
+                    self.spawn_runners(photo_repo, video_repo);
                 }
-                // Dropping the scheduler's receiver here closes the receiving
-                // side once the runner threads finish their current jobs: on
-                // a later Configure the runner pool exits cleanly instead of
-                // sitting blocked forever on a channel nobody sends to.
-                drop(work_rx);
-                self.work_tx = Some(work_tx);
             }
             LazyThumbnailTaskInput::Configure(_) => {
                 // Same library base directory as before, so nothing to do.
@@ -393,6 +302,121 @@ impl Worker for LazyThumbnailTask {
 }
 
 impl LazyThumbnailTask {
+    /// Opens the photo and video repositories for the new library base
+    /// directory. On success latches the new configuration, clears the pending
+    /// backlog, and returns the repositories for spawning runner threads. On
+    /// failure returns None: the previous configuration is left untouched so a
+    /// later Configure message can retry the whole setup from a clean slate
+    /// instead of a half-initialised runner pool.
+    fn configure_libraries(
+        &mut self,
+        library_base_dir: &FlatpakPathBuf,
+    ) -> Option<(
+        fotema_core::photo::Repository,
+        fotema_core::video::Repository,
+    )> {
+        let data_dir = glib::user_data_dir().join(APP_ID);
+        let _ = std::fs::create_dir_all(&data_dir);
+
+        let cache_dir = glib::user_cache_dir().join(APP_ID);
+        let _ = std::fs::create_dir_all(&cache_dir);
+
+        // The library base directory may not exist yet (e.g. first run,
+        // or the Pictures portal isn't mounted). Bail out quietly;
+        // a later Configure with a valid directory will set things up.
+        let photo_repo = match fotema_core::photo::Repository::open(
+            library_base_dir,
+            &cache_dir,
+            &data_dir,
+            self.con.clone(),
+        ) {
+            Ok(repo) => repo,
+            Err(err) => {
+                error!(
+                    "Failed to open photo repository for lazy thumbnails: {:?}",
+                    err
+                );
+                return None;
+            }
+        };
+
+        let video_repo = match fotema_core::video::Repository::open(
+            library_base_dir,
+            &cache_dir,
+            &data_dir,
+            self.con.clone(),
+        ) {
+            Ok(repo) => repo,
+            Err(err) => {
+                error!(
+                    "Failed to open video repository for lazy thumbnails: {:?}",
+                    err
+                );
+                return None;
+            }
+        };
+
+        // Open the photo and video repositories BEFORE latching the new
+        // configuration or creating the bounded work queue shared with the
+        // runner threads.
+        self.library_base_dir = Some(library_base_dir.clone());
+        self.pending.clear();
+
+        Some((photo_repo, video_repo))
+    }
+
+    /// Creates the bounded work queue, spawns the completion relay and the
+    /// runner threads, and stores the queue sender.
+    fn spawn_runners(
+        &mut self,
+        photo_repo: fotema_core::photo::Repository,
+        video_repo: fotema_core::video::Repository,
+    ) {
+        let (work_tx, work_rx) = crossbeam_channel::bounded::<Request>(QUEUE_CAPACITY);
+        let (completion_tx, completion_rx) = crossbeam_channel::bounded::<()>(64);
+
+        let runner = Arc::new(Runner {
+            thumbnail_state: self.thumbnail_state.clone(),
+            in_flight: Arc::new(AtomicUsize::new(0)),
+            photo_thumbnailer: self.photo_thumbnailer.clone(),
+            photo_repo,
+            video_thumbnailer: self.video_thumbnailer.clone(),
+            video_repo,
+            completion_tx: completion_tx.clone(),
+            epoch: self.current_epoch.clone(),
+        });
+
+        // Translate completion notifications into component inputs so
+        // the scheduler re-drains after every finished generation.
+        let sender = self.sender.clone();
+        thread::Builder::new()
+            .name("lazy_thumbnail_completion".to_owned())
+            .spawn(move || {
+                while let Ok(()) = completion_rx.recv() {
+                    sender.input(LazyThumbnailTaskInput::Completed);
+                }
+            })
+            .expect("Failed to spawn lazy thumbnail completion relay");
+
+        for _ in 0..parallelism() {
+            let runner = runner.clone();
+            let rx = work_rx.clone();
+            thread::Builder::new()
+                .name("lazy_thumbnail".to_owned())
+                .spawn(move || {
+                    lower_priority();
+                    runner.run(rx);
+                })
+                .expect("Failed to spawn lazy thumbnail runner");
+        }
+        // Dropping the scheduler's receiver here closes the receiving
+        // side once the runner threads finish their current jobs: on
+        // a later Configure the runner pool exits cleanly instead of
+        // sitting blocked forever on a channel nobody sends to.
+        drop(work_rx);
+        self.work_tx = Some(work_tx);
+    }
+
     /// The freshest viewport center: taken from the newest request (highest
     /// sequence number), since sequence ordering is global while center
     /// values are grid positions that jump when switching albums.
