@@ -77,3 +77,46 @@ pub fn configure_rayon_pool() {
         .build_global()
         .expect("Failed to configure rayon global thread pool");
 }
+
+/// Current nice value of the calling thread.
+fn current_nice() -> i32 {
+    // SAFETY: getpriority is a plain syscall wrapper; PRIO_PROCESS with
+    // who 0 targets the calling thread (its tid) on Linux. It never fails
+    // for these arguments.
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::getpriority(libc::PRIO_PROCESS, 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Thumbnail generation must outrank the global rayon pool's work, or
+    /// background analysis would delay visible thumbnails again.
+    #[test]
+    fn thumbnails_outrank_rayon_workers() {
+        assert!(LAZY_THUMBNAIL_NICE < RAYON_NICE);
+    }
+
+    /// set_thread_nice must be observable via getpriority on the calling
+    /// thread, and demotion to RAYON_NICE must succeed even after the thread
+    /// has been raised (same-user threads may lower their nice number).
+    #[test]
+    fn set_thread_nice_changes_calling_thread() {
+        set_thread_nice(LAZY_THUMBNAIL_NICE);
+        assert_eq!(current_nice(), LAZY_THUMBNAIL_NICE);
+
+        set_thread_nice(RAYON_NICE);
+        assert_eq!(current_nice(), RAYON_NICE);
+    }
+
+    /// The dedicated ML pool must accept and complete work.
+    #[test]
+    fn nice_background_pool_runs_work() {
+        let pool = nice_background_pool();
+        let result = pool.install(|| 21 + 21);
+        assert_eq!(result, 42);
+    }
+}
