@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: © 2027 David Bliss
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Framework preludes are designed to be glob-imported (GTK-rs, relm4, rayon,
+# opencv): listing every extension trait manually would fight the intended
+# ergonomics. Everything else must import names explicitly.
+allow-wildcard-imports = [
+    "relm4::prelude",
+    "relm4::gtk::prelude",
+    "relm4::adw::prelude",
+    "gtk::prelude",
+    "adw::prelude",
+    "shumate::prelude",
+    "rayon::prelude",
+    "opencv::prelude",
+    "chrono::prelude",
+]

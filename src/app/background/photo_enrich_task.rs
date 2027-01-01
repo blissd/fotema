@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use anyhow::*;
+use anyhow::Result;
 use fotema_core::photo::metadata;
 use rayon::prelude::*;
 use relm4::Worker;

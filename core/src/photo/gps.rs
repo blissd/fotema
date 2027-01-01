@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use anyhow::*;
+use anyhow::Result;
 /// GPS code derived from Loupe.
 /// See <https://gitlab.gnome.org/GNOME/loupe/-/blob/main/src/metadata/gps.rs>
 use h3o::{CellIndex, LatLng, Resolution};

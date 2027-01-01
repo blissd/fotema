@@ -16,8 +16,9 @@
 ///
 /// Also note that Fotema computes some relative paths, such as for thumbnails, and these
 /// _won't_ be base 64 encoded as we can be sure to only use UTF8 characters in the paths.
-use anyhow::*;
-use base64::prelude::*;
+use anyhow::Result;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::ffi::OsStringExt;

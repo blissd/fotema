@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::photo::model::PictureId;
-use anyhow::*;
+use anyhow::Result;
 
 use super::model::MotionPhotoVideo;
 use std::fs::File;

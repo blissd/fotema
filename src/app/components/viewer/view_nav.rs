@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use relm4::actions::{RelmAction, RelmActionGroup};
-use relm4::binding::*;
+use relm4::binding::{BoolBinding, I32Binding};
 use relm4::gtk;
 use relm4::gtk::gdk;
 use relm4::gtk::glib;

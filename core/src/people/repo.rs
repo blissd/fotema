@@ -14,7 +14,7 @@ use crate::people::model;
 use crate::people::model::PersonForRecognition;
 use crate::people::model::Rect;
 
-use anyhow::*;
+use anyhow::Result;
 use rusqlite;
 use rusqlite::Row;
 use rusqlite::params;

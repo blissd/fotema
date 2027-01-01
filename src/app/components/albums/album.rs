@@ -7,7 +7,7 @@ use fotema_core::YearMonth;
 use fotema_core::thumbnailify::Thumbnailer;
 
 use gtk::prelude::OrientableExt;
-use relm4::binding::*;
+use relm4::binding::{I32Binding, U64Binding};
 use relm4::gtk;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::*;

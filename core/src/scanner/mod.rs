@@ -8,7 +8,8 @@ pub use model::ScannedFile;
 
 use crate::file_types;
 
-use anyhow::*;
+use anyhow::Result;
+use anyhow::anyhow;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;

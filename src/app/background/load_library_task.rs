@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::app::SharedState;
-use anyhow::*;
+use anyhow::Result;
 use fotema_core::Visual;
 use fotema_core::visual::Repository;
 use relm4::Worker;

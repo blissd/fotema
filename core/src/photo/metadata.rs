@@ -5,9 +5,8 @@
 use super::Metadata;
 use super::gps::GPSLocation;
 use super::model::Orientation;
-use anyhow::*;
-use chrono::prelude::*;
-use chrono::{DateTime, FixedOffset};
+use anyhow::Result;
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, TimeZone, Utc};
 use exif;
 use exif::Exif;
 use std::fs;

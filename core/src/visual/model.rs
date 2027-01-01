@@ -10,7 +10,7 @@ use crate::photo::model::Orientation;
 use crate::thumbnailify;
 use crate::{PictureId, VideoId, YearMonth};
 
-use chrono::*;
+use chrono::{DateTime, Datelike, TimeDelta, Utc};
 
 use h3o::LatLng;
 

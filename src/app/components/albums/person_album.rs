@@ -6,7 +6,7 @@ use gtk::prelude::OrientableExt;
 use relm4::actions::{RelmAction, RelmActionGroup};
 use relm4::adw;
 use relm4::adw::prelude::*;
-use relm4::binding::*;
+use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::gdk;
 use relm4::*;

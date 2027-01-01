@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use anyhow::*;
+use anyhow::Result;
 use fotema_core::FlatpakPathBuf;
 use fotema_core::people::model::DetectedFace;
 use futures::executor::block_on;

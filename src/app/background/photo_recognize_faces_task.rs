@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use anyhow::*;
+use anyhow::Result;
 use rayon::prelude::*;
 use relm4::Reducer;
 use relm4::Worker;
