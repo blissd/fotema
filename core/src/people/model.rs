@@ -95,6 +95,8 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// Scale the rectangle about the origin.
+    #[must_use]
     pub fn scale(self, ratio: f32) -> Self {
         Rect {
             x: self.x * ratio,
@@ -184,6 +186,8 @@ impl DetectedFace {
         (x, y)
     }
 
+    /// Scales the face geometry about the origin.
+    #[must_use]
     pub fn scale(self, ratio: f32) -> Self {
         DetectedFace {
             bounds: self.bounds.scale(ratio),
