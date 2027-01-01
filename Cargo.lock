@@ -1360,7 +1360,6 @@ dependencies = [
  "chrono",
  "fast_image_resize",
  "ffmpeg-next",
- "futures",
  "gdk4",
  "gio",
  "glycin",
