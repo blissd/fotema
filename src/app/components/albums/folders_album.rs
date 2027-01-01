@@ -4,22 +4,17 @@
 
 use gtk::prelude::OrientableExt;
 
-use fotema_core::thumbnailify::Thumbnailer;
-
 use itertools::Itertools;
 
-use relm4::RelmObjectExt;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
-use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
+use relm4::typed_view::grid::TypedGridView;
 
 use std::path;
-use std::path::Path;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::adaptive;
@@ -27,36 +22,12 @@ use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
 use crate::app::background::thumbnail_state::ThumbnailState;
+use crate::app::components::albums::grid_item::{GridItemConfig, ThumbnailGridItem};
+use crate::app::components::albums::grid_item::{NARROW_EDGE_LENGTH, WIDE_EDGE_LENGTH};
 use crate::app::components::albums::thumbnail_grid;
 
 use tracing::{Level, event, info};
 
-const NARROW_EDGE_LENGTH: i32 = 170;
-const WIDE_EDGE_LENGTH: i32 = 200;
-
-#[derive(Debug)]
-struct PhotoGridItem {
-    folder_name: String,
-
-    // Folder album cover
-    visual: Arc<fotema_core::visual::Visual>,
-
-    // Length of thumbnail edge to allow for resizing when layout changes.
-    edge_length: I32Binding,
-
-    /// Version binding and repaint handler for this item's thumbnail.
-    thumb: thumbnail_grid::ThumbnailBound,
-
-    thumbnailer: Rc<Thumbnailer>,
-}
-
-struct Widgets {
-    picture: gtk::Picture,
-    label: gtk::Label,
-
-    // If the gtk::Picture has been bound to edge_length.
-    is_bound: bool,
-}
 #[derive(Debug)]
 pub enum FoldersAlbumInput {
     Activate,
@@ -90,94 +61,10 @@ pub enum FoldersAlbumOutput {
     FolderSelected(path::PathBuf),
 }
 
-impl RelmGridItem for PhotoGridItem {
-    type Root = gtk::Box;
-    type Widgets = Widgets;
-
-    fn setup(_item: &gtk::ListItem) -> (gtk::Box, Widgets) {
-        relm4::view! {
-           my_box = gtk::Box {
-                set_orientation: gtk::Orientation::Vertical,
-                gtk::Frame {
-                    #[name(picture)]
-                    gtk::Picture {
-                        set_content_fit: gtk::ContentFit::Cover,
-                        set_width_request: NARROW_EDGE_LENGTH,
-                        set_height_request: NARROW_EDGE_LENGTH,
-                    }
-                },
-
-                #[name(label)]
-                gtk::Label {
-                    add_css_class: "caption-heading",
-                    set_margin_top: 4,
-                    set_margin_bottom: 12,
-                },
-            }
-        }
-
-        let widgets = Widgets {
-            picture,
-            label,
-            is_bound: false,
-        };
-
-        (my_box, widgets)
-    }
-
-    fn bind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        widgets.label.set_text(&self.folder_name.clone());
-
-        // If we repeatedly bind, then Fotema will die with the following error:
-        // (fotema:2): GLib-GObject-CRITICAL **: 13:26:14.297: Too many GWeakRef registered
-        // GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        // Bail out! GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        if !widgets.is_bound {
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "width-request");
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "height-request");
-            widgets.is_bound = true;
-        }
-
-        self.thumb.bind(
-            &widgets.picture,
-            &self.edge_length,
-            &self.thumbnailer,
-            self.visual.host_path(),
-            NARROW_EDGE_LENGTH,
-        );
-    }
-
-    fn unbind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        widgets.picture.set_filename(None::<&path::Path>);
-    }
-}
-
-impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
-    fn visual_id(&self) -> &fotema_core::visual::VisualId {
-        &self.visual.visual_id
-    }
-
-    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
-        self.thumb.version()
-    }
-
-    fn host_path(&self) -> &Path {
-        self.visual.host_path()
-    }
-
-    fn thumbnail_hash(&self) -> String {
-        self.visual.thumbnail_hash()
-    }
-}
-
 pub struct FoldersAlbum {
     state: SharedState,
     active_view: ActiveView,
-    photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
+    photo_grid: TypedGridView<ThumbnailGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
     thumb_ctx: thumbnail_grid::ThumbnailContext,
 
@@ -281,10 +168,8 @@ impl SimpleComponent for FoldersAlbum {
                 event!(Level::DEBUG, "Folder selected index: {}", index);
                 if let Some(item) = self.photo_grid.get_visible(index) {
                     let item = item.borrow();
-                    event!(Level::DEBUG, "Folder selected item: {}", item.folder_name);
-
                     let _ = sender.output(FoldersAlbumOutput::FolderSelected(
-                        item.visual.parent_path.clone(),
+                        item.visual().parent_path.clone(),
                     ));
                 }
             }
@@ -324,21 +209,27 @@ impl FoldersAlbum {
                 .chunk_by(|visual| visual.parent_path.clone())
         };
 
-        let mut pictures = Vec::new();
+        let mut folders: Vec<(String, Arc<fotema_core::visual::Visual>)> = Vec::new();
 
         for (_key, mut group) in &all {
             let first = group.nth(0).expect("Groups can't be empty");
-            let album = PhotoGridItem {
-                folder_name: first.folder_name().unwrap_or("-".to_string()),
-                visual: first.clone(),
-                edge_length: self.edge_length.clone(),
-                thumb: thumbnail_grid::ThumbnailBound::new(),
-                thumbnailer: self.thumb_ctx.thumbnailer.clone(),
-            };
-            pictures.push(album);
+            let folder_name = first.folder_name().unwrap_or("-".to_string());
+            folders.push((folder_name, first.clone()));
         }
 
-        pictures.sort_by_key(|pic| pic.folder_name.clone());
+        folders.sort_by(|a, b| a.0.cmp(&b.0));
+
+        let pictures = folders
+            .into_iter()
+            .map(|(folder_name, visual)| {
+                ThumbnailGridItem::new(
+                    visual,
+                    GridItemConfig::Caption(folder_name),
+                    self.edge_length.clone(),
+                    self.thumb_ctx.thumbnailer.clone(),
+                )
+            })
+            .collect::<Vec<ThumbnailGridItem>>();
 
         self.photo_grid.clear();
         // Grid items are recreated below, so forget which thumbnail states the

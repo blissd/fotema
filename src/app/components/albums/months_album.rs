@@ -5,24 +5,16 @@
 use gtk::prelude::OrientableExt;
 
 use itertools::Itertools;
-use relm4::RelmObjectExt;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::prelude::AdjustmentExt;
-use relm4::gtk::prelude::FrameExt;
 use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
-use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
+use relm4::typed_view::grid::TypedGridView;
 
-use fotema_core;
 use fotema_core::Year;
 use fotema_core::YearMonth;
-use fotema_core::thumbnailify::Thumbnailer;
-
-use std::path;
-use std::rc::Rc;
-use std::sync::Arc;
 
 use tracing::info;
 
@@ -31,33 +23,12 @@ use crate::app::ActiveView;
 use crate::app::AlbumSort;
 use crate::app::SharedState;
 use crate::app::ViewName;
+use crate::app::components::albums::grid_item::{GridItemConfig, ThumbnailGridItem};
+use crate::app::components::albums::grid_item::{NARROW_EDGE_LENGTH, WIDE_EDGE_LENGTH};
 use crate::app::components::albums::thumbnail_grid;
-use crate::fl;
 
 use tracing::{Level, event};
 
-const NARROW_EDGE_LENGTH: i32 = 170;
-const WIDE_EDGE_LENGTH: i32 = 200;
-
-#[derive(Debug)]
-struct PhotoGridItem {
-    visual: Arc<fotema_core::visual::Visual>,
-
-    // Length of thumbnail edge to allow for resizing when layout changes.
-    edge_length: I32Binding,
-    thumbnailer: Rc<Thumbnailer>,
-
-    /// Version binding and repaint handler for this item's thumbnail.
-    thumb: thumbnail_grid::ThumbnailBound,
-}
-
-struct Widgets {
-    picture: gtk::Picture,
-    label: gtk::Label,
-
-    // If the gtk::Picture has been bound to edge_length.
-    is_bound: bool,
-}
 #[derive(Debug)]
 pub enum MonthsAlbumInput {
     Activate,
@@ -91,109 +62,10 @@ pub enum MonthsAlbumOutput {
     MonthSelected(YearMonth),
 }
 
-impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
-    fn visual_id(&self) -> &fotema_core::visual::VisualId {
-        &self.visual.visual_id
-    }
-
-    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
-        self.thumb.version()
-    }
-
-    fn host_path(&self) -> &std::path::Path {
-        self.visual.host_path()
-    }
-
-    fn thumbnail_hash(&self) -> String {
-        self.visual.thumbnail_hash()
-    }
-}
-
-impl RelmGridItem for PhotoGridItem {
-    type Root = gtk::Frame;
-    type Widgets = Widgets;
-
-    fn setup(_item: &gtk::ListItem) -> (Self::Root, Self::Widgets) {
-        relm4::view! {
-           root = gtk::Frame {
-                gtk::Overlay {
-                    add_overlay =  &gtk::Frame {
-                        set_halign: gtk::Align::Start,
-                        set_valign: gtk::Align::Start,
-                        set_margin_start: 8,
-                        set_margin_top: 8,
-                        add_css_class: "photo-grid-month-frame",
-
-                        #[wrap(Some)]
-                        #[name(label)]
-                        set_child = &gtk::Label {
-                            add_css_class: "photo-grid-month-label",
-                        },
-                    },
-
-                    #[wrap(Some)]
-                    #[name(picture)]
-                    set_child = &gtk::Picture {
-                        set_content_fit: gtk::ContentFit::Cover,
-                        set_width_request: NARROW_EDGE_LENGTH,
-                        set_height_request: NARROW_EDGE_LENGTH,
-                    }
-                }
-            }
-        }
-
-        let widgets = Widgets {
-            picture,
-            label,
-            is_bound: false,
-        };
-
-        (root, widgets)
-    }
-
-    fn bind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        let ym = self.visual.year_month();
-
-        // If we repeatedly bind, then Fotema will die with the following error:
-        // (fotema:2): GLib-GObject-CRITICAL **: 13:26:14.297: Too many GWeakRef registered
-        // GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        // Bail out! GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        if !widgets.is_bound {
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "width-request");
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "height-request");
-            widgets.is_bound = true;
-        }
-
-        widgets.label.set_label(
-            &fl!(
-                "month-thumbnail-label",
-                month = ym.month.number_from_month(),
-                year = ym.year.to_string()
-            ), // Should we convert to string?
-        );
-
-        self.thumb.bind(
-            &widgets.picture,
-            &self.edge_length,
-            &self.thumbnailer,
-            self.visual.host_path(),
-            NARROW_EDGE_LENGTH,
-        );
-    }
-
-    fn unbind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        widgets.picture.set_filename(None::<&path::Path>);
-    }
-}
-
 pub struct MonthsAlbum {
     state: SharedState,
     active_view: ActiveView,
-    photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
+    photo_grid: TypedGridView<ThumbnailGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
     sort: AlbumSort,
     thumb_ctx: thumbnail_grid::ThumbnailContext,
@@ -290,14 +162,16 @@ impl SimpleComponent for MonthsAlbum {
             }
             MonthsAlbumInput::MonthSelected(index) => {
                 if let Some(item) = self.photo_grid.get(index) {
-                    let ym = item.borrow().visual.year_month();
+                    let ym = item.borrow().visual().year_month();
                     event!(Level::DEBUG, "index {} has year_month {}", index, ym);
                     let _ = sender.output(MonthsAlbumOutput::MonthSelected(ym));
                 }
             }
             MonthsAlbumInput::GoToYear(year) => {
                 event!(Level::INFO, "Showing for year: {}", year);
-                let index_opt = self.photo_grid.find(|p| p.visual.year_month().year == year);
+                let index_opt = self
+                    .photo_grid
+                    .find(|p| p.visual().year_month().year == year);
                 event!(Level::DEBUG, "Found: {:?}", index_opt);
                 if let Some(index) = index_opt {
                     let flags = gtk::ListScrollFlags::SELECT;
@@ -344,13 +218,15 @@ impl MonthsAlbum {
             let data = self.state.read();
             data.iter()
                 .dedup_by(|x, y| x.year_month() == y.year_month())
-                .map(|visual| PhotoGridItem {
-                    visual: visual.clone(),
-                    edge_length: self.edge_length.clone(),
-                    thumbnailer: self.thumb_ctx.thumbnailer.clone(),
-                    thumb: thumbnail_grid::ThumbnailBound::new(),
+                .map(|visual| {
+                    ThumbnailGridItem::new(
+                        visual.clone(),
+                        GridItemConfig::Month,
+                        self.edge_length.clone(),
+                        self.thumb_ctx.thumbnailer.clone(),
+                    )
                 })
-                .collect::<Vec<PhotoGridItem>>()
+                .collect::<Vec<ThumbnailGridItem>>()
         };
 
         // State is always in ascending time order

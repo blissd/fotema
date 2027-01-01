@@ -2,27 +2,18 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use fotema_core;
 use fotema_core::Year;
-use fotema_core::thumbnailify::Thumbnailer;
 
 use gtk::prelude::OrientableExt;
-
 use itertools::Itertools;
 
-use relm4::RelmObjectExt;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::prelude::AdjustmentExt;
-use relm4::gtk::prelude::FrameExt;
 use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
-use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
-
-use std::path;
-use std::rc::Rc;
-use std::sync::Arc;
+use relm4::typed_view::grid::TypedGridView;
 
 use tracing::info;
 
@@ -31,22 +22,10 @@ use crate::app::ActiveView;
 use crate::app::AlbumSort;
 use crate::app::SharedState;
 use crate::app::ViewName;
+use crate::app::components::albums::grid_item::{GridItemConfig, ThumbnailGridItem};
+use crate::app::components::albums::grid_item::{NARROW_EDGE_LENGTH, WIDE_EDGE_LENGTH};
 use crate::app::components::albums::thumbnail_grid;
 
-const NARROW_EDGE_LENGTH: i32 = 170;
-const WIDE_EDGE_LENGTH: i32 = 200;
-
-#[derive(Debug)]
-struct PhotoGridItem {
-    visual: Arc<fotema_core::visual::Visual>,
-
-    // Length of thumbnail edge to allow for resizing when layout changes.
-    edge_length: I32Binding,
-    thumbnailer: Rc<Thumbnailer>,
-
-    /// Version binding and repaint handler for this item's thumbnail.
-    thumb: thumbnail_grid::ThumbnailBound,
-}
 #[derive(Debug)]
 pub enum YearsAlbumInput {
     Activate,
@@ -77,111 +56,10 @@ pub enum YearsAlbumOutput {
     YearSelected(Year),
 }
 
-struct Widgets {
-    picture: gtk::Picture,
-    label: gtk::Label,
-
-    // If the gtk::Picture has been bound to edge_length.
-    is_bound: bool,
-}
-
-impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
-    fn visual_id(&self) -> &fotema_core::visual::VisualId {
-        &self.visual.visual_id
-    }
-
-    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
-        self.thumb.version()
-    }
-
-    fn host_path(&self) -> &std::path::Path {
-        self.visual.host_path()
-    }
-
-    fn thumbnail_hash(&self) -> String {
-        self.visual.thumbnail_hash()
-    }
-}
-
-impl RelmGridItem for PhotoGridItem {
-    type Root = gtk::Frame;
-    type Widgets = Widgets;
-
-    fn setup(_item: &gtk::ListItem) -> (Self::Root, Self::Widgets) {
-        relm4::view! {
-            root = gtk::Frame {
-                gtk::Overlay {
-                    add_overlay =  &gtk::Frame {
-                        set_halign: gtk::Align::Start,
-                        set_valign: gtk::Align::Start,
-                        set_margin_start: 8,
-                        set_margin_top: 8,
-                        add_css_class: "photo-grid-year-frame",
-
-                        #[wrap(Some)]
-                        #[name(label)]
-                        set_child = &gtk::Label{
-                            add_css_class: "photo-grid-year-label",
-                        },
-                    },
-
-                    #[wrap(Some)]
-                    #[name(picture)]
-                    set_child = &gtk::Picture {
-                        set_content_fit: gtk::ContentFit::Cover,
-                        set_width_request: NARROW_EDGE_LENGTH,
-                        set_height_request: NARROW_EDGE_LENGTH,
-                    }
-                }
-            }
-        }
-
-        let widgets = Widgets {
-            picture,
-            label,
-            is_bound: false,
-        };
-
-        (root, widgets)
-    }
-
-    fn bind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        widgets
-            .label
-            .set_text(format!("{}", self.visual.year()).as_str());
-
-        // If we repeatedly bind, then Fotema will die with the following error:
-        // (fotema:2): GLib-GObject-CRITICAL **: 13:26:14.297: Too many GWeakRef registered
-        // GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        // Bail out! GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        if !widgets.is_bound {
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "width-request");
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "height-request");
-            widgets.is_bound = true;
-        }
-
-        self.thumb.bind(
-            &widgets.picture,
-            &self.edge_length,
-            &self.thumbnailer,
-            self.visual.host_path(),
-            NARROW_EDGE_LENGTH,
-        );
-    }
-
-    fn unbind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        widgets.picture.set_filename(None::<&path::Path>);
-    }
-}
-
 pub struct YearsAlbum {
     state: SharedState,
     active_view: ActiveView,
-    photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
+    photo_grid: TypedGridView<ThumbnailGridItem, gtk::SingleSelection>,
     edge_length: I32Binding,
     sort: AlbumSort,
     thumb_ctx: thumbnail_grid::ThumbnailContext,
@@ -281,7 +159,7 @@ impl SimpleComponent for YearsAlbum {
             }
             YearsAlbumInput::YearSelected(index) => {
                 if let Some(item) = self.photo_grid.get(index) {
-                    let date = item.borrow().visual.year_month();
+                    let date = item.borrow().visual().year_month();
                     let _ = sender.output(YearsAlbumOutput::YearSelected(date.year));
                 }
             }
@@ -324,13 +202,15 @@ impl YearsAlbum {
             let data = self.state.read();
             data.iter()
                 .dedup_by(|x, y| x.year() == y.year())
-                .map(|visual| PhotoGridItem {
-                    visual: visual.clone(),
-                    edge_length: self.edge_length.clone(),
-                    thumbnailer: self.thumb_ctx.thumbnailer.clone(),
-                    thumb: thumbnail_grid::ThumbnailBound::new(),
+                .map(|visual| {
+                    ThumbnailGridItem::new(
+                        visual.clone(),
+                        GridItemConfig::Year,
+                        self.edge_length.clone(),
+                        self.thumb_ctx.thumbnailer.clone(),
+                    )
                 })
-                .collect::<Vec<PhotoGridItem>>()
+                .collect::<Vec<ThumbnailGridItem>>()
         };
 
         // State is always in ascending time order
