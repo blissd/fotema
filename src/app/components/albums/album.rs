@@ -4,23 +4,19 @@
 
 use fotema_core::VisualId;
 use fotema_core::YearMonth;
-use fotema_core::thumbnailify::Thumbnailer;
 
 use gtk::prelude::OrientableExt;
-use relm4::RelmObjectExt;
-use relm4::RelmWidgetExt;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::*;
 use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
-use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
-use std::path::Path;
-use std::rc::Rc;
-use std::sync::Arc;
+use relm4::typed_view::grid::TypedGridView;
 
 use super::album_filter::AlbumFilter;
 use super::album_sort::AlbumSort;
+use super::grid_item::NARROW_EDGE_LENGTH;
+use super::grid_item::{GridItemConfig, ThumbnailGridItem, WIDE_EDGE_LENGTH};
 use crate::app::ActiveView;
 use crate::app::SharedState;
 use crate::app::ViewName;
@@ -29,9 +25,6 @@ use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
 use tracing::{debug, info};
-
-const NARROW_EDGE_LENGTH: i32 = 112;
-const WIDE_EDGE_LENGTH: i32 = 200;
 
 #[derive(Debug)]
 pub enum AlbumInput {
@@ -81,181 +74,11 @@ pub enum AlbumOutput {
     ScrollOffset(f64),
 }
 
-#[derive(Debug)]
-struct PhotoGridItem {
-    visual: Arc<fotema_core::visual::Visual>,
-
-    // Length of thumbnail edge to allow for resizing when layout changes.
-    edge_length: I32Binding,
-
-    thumbnailer: Rc<Thumbnailer>,
-
-    // Version binding and repaint handler for this item's thumbnail.
-    thumb: thumbnail_grid::ThumbnailBound,
-}
-
-struct PhotoGridItemWidgets {
-    picture: gtk::Picture,
-    status_overlay: gtk::Frame,
-    motion_type_icon: gtk::Image,
-    duration_overlay: gtk::Frame,
-    duration_label: gtk::Label,
-
-    // If the gtk::Picture has been bound to edge_length.
-    is_bound: bool,
-}
-
-impl thumbnail_grid::ThumbnailableGridItem for PhotoGridItem {
-    fn visual_id(&self) -> &fotema_core::visual::VisualId {
-        &self.visual.visual_id
-    }
-
-    fn thumbnail_version(&self) -> &relm4::binding::U64Binding {
-        self.thumb.version()
-    }
-
-    fn host_path(&self) -> &std::path::Path {
-        self.visual.host_path()
-    }
-
-    fn thumbnail_hash(&self) -> String {
-        self.visual.thumbnail_hash()
-    }
-}
-
-impl RelmGridItem for PhotoGridItem {
-    type Root = gtk::Frame;
-    type Widgets = PhotoGridItemWidgets;
-
-    fn setup(_item: &gtk::ListItem) -> (Self::Root, Self::Widgets) {
-        relm4::view! {
-            root = gtk::Frame {
-                gtk::Overlay {
-                    #[name(status_overlay)]
-                    add_overlay =  &gtk::Frame {
-                        set_halign: gtk::Align::End,
-                        set_valign: gtk::Align::End,
-                        set_margin_all: 8,
-                        add_css_class: "photo-grid-photo-status-frame",
-
-                        #[wrap(Some)]
-                        #[name(motion_type_icon)]
-                        set_child = &gtk::Image {
-                            set_width_request: 16,
-                            set_height_request: 16,
-                            add_css_class: "photo-grid-photo-status-label",
-                        },
-                    },
-
-                    #[name(duration_overlay)]
-                    add_overlay =  &gtk::Frame {
-                        set_halign: gtk::Align::End,
-                        set_valign: gtk::Align::End,
-                        set_margin_all: 8,
-                        add_css_class: "photo-grid-photo-status-frame",
-
-                        #[wrap(Some)]
-                        #[name(duration_label)]
-                        set_child = &gtk::Label{
-                            add_css_class: "photo-grid-photo-status-label",
-                        },
-                    },
-
-                    #[wrap(Some)]
-                    #[name(picture)]
-                    set_child = &gtk::Picture {
-                        set_content_fit: gtk::ContentFit::Cover,
-                        set_width_request: NARROW_EDGE_LENGTH,
-                        set_height_request: NARROW_EDGE_LENGTH,
-                    }
-                }
-            }
-        }
-
-        let widgets = PhotoGridItemWidgets {
-            picture,
-            status_overlay,
-            motion_type_icon,
-            duration_overlay,
-            duration_label,
-            is_bound: false,
-        };
-
-        (root, widgets)
-    }
-
-    fn bind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        // Bindings to allow dynamic update of thumbnail width and height
-        // when layout changes between wide and narrow
-
-        // If we repeatedly bind, then Fotema will die with the following error:
-        // (fotema:2): GLib-GObject-CRITICAL **: 13:26:14.297: Too many GWeakRef registered
-        // GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-        // Bail out! GLib-GObject:ERROR:../gobject/gbinding.c:805:g_binding_constructed: assertion failed: (source != NULL)
-
-        if !widgets.is_bound {
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "width-request");
-            widgets
-                .picture
-                .add_write_only_binding(&self.edge_length, "height-request");
-            widgets.is_bound = true;
-        }
-
-        // NOTE thumbnail_version is a glib binding whose notify handler
-        // repaints the picture when a lazy thumbnail finishes generating.
-        self.thumb.bind(
-            &widgets.picture,
-            &self.edge_length,
-            &self.thumbnailer,
-            self.visual.host_path(),
-            NARROW_EDGE_LENGTH,
-        );
-
-        if self.visual.is_motion_photo() {
-            widgets.status_overlay.set_visible(true);
-            widgets.duration_overlay.set_visible(false);
-            widgets.duration_label.set_label("");
-            widgets.motion_type_icon.set_icon_name(Some("cd-symbolic"));
-        } else if self.visual.is_video_only() && self.visual.video_duration.is_some() {
-            widgets.status_overlay.set_visible(false);
-            widgets.duration_overlay.set_visible(true);
-
-            let hhmmss = self.visual.video_duration.map_or(String::from("—"), |x| {
-                fotema_core::time::format_hhmmss(&x)
-            });
-
-            widgets.duration_label.set_label(&hhmmss);
-        } else if self.visual.is_video_only() {
-            widgets.status_overlay.set_visible(true);
-            widgets.duration_overlay.set_visible(false);
-            widgets
-                .motion_type_icon
-                .set_icon_name(Some("play-symbolic"));
-        } else {
-            // is_photo_only()
-            widgets.status_overlay.set_visible(false);
-            widgets.motion_type_icon.set_icon_name(None);
-            widgets.duration_overlay.set_visible(false);
-            widgets.duration_label.set_label("");
-        }
-    }
-
-    fn unbind(&mut self, widgets: &mut Self::Widgets, _root: &mut Self::Root) {
-        widgets.picture.set_filename(None::<&Path>);
-        widgets.motion_type_icon.set_icon_name(None);
-        widgets.status_overlay.set_visible(false);
-        widgets.duration_overlay.set_visible(false);
-        widgets.duration_label.set_label("");
-    }
-}
-
 pub struct Album {
     state: SharedState,
     active_view: ActiveView,
     view_name: ViewName,
-    photo_grid: TypedGridView<PhotoGridItem, gtk::SingleSelection>,
+    photo_grid: TypedGridView<ThumbnailGridItem, gtk::SingleSelection>,
     filter: AlbumFilter,
     sort: AlbumSort,
     edge_length: I32Binding,
@@ -376,14 +199,15 @@ impl SimpleComponent for Album {
                 // Albums are filters so must use get_visible(...) over get(...), otherwise
                 // wrong photo is displayed.
                 if let Some(item) = self.photo_grid.get_visible(index) {
-                    let visual_id = item.borrow().visual.visual_id.clone();
+                    let item = item.borrow();
+                    let visual_id = item.visual().visual_id.clone();
                     debug!("index {} has visual_id {}", index, visual_id);
                     let _ = sender.output(AlbumOutput::Selected(visual_id, self.filter.clone()));
                 }
             }
             AlbumInput::GoToMonth(ym) => {
                 info!("Showing for month: {}", ym);
-                let index_opt = self.photo_grid.find(|p| p.visual.year_month() == ym);
+                let index_opt = self.photo_grid.find(|p| p.visual().year_month() == ym);
                 if let Some(index) = index_opt {
                     let flags = gtk::ListScrollFlags::SELECT;
                     debug!("Scrolling to {}", index);
@@ -431,13 +255,15 @@ impl Album {
         let mut all = {
             let data = self.state.read();
             data.iter()
-                .map(|visual| PhotoGridItem {
-                    visual: visual.clone(),
-                    edge_length: self.edge_length.clone(),
-                    thumbnailer: self.thumb_ctx.thumbnailer.clone(),
-                    thumb: thumbnail_grid::ThumbnailBound::new(),
+                .map(|visual| {
+                    ThumbnailGridItem::new(
+                        visual.clone(),
+                        GridItemConfig::Status,
+                        self.edge_length.clone(),
+                        self.thumb_ctx.thumbnailer.clone(),
+                    )
                 })
-                .collect::<Vec<PhotoGridItem>>()
+                .collect::<Vec<ThumbnailGridItem>>()
         };
 
         // State is always in ascending time order
@@ -462,6 +288,6 @@ impl Album {
         self.photo_grid.clear_filters();
         let filter = self.filter.clone();
         self.photo_grid
-            .add_filter(move |item| filter.clone().filter(&item.visual));
+            .add_filter(move |item| filter.clone().filter(item.visual()));
     }
 }
