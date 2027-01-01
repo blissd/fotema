@@ -419,7 +419,11 @@ impl Repository {
                 ",
             )?;
 
-            scan_insert_stmt.execute(params![picture_id.id(), false, faces.len() as u32,])?;
+            // Face count is tiny in practice and the column is INTEGER, so a
+            // 32-bit conversion is fine. An overflow is impossible for a real
+            // photo, so fail loudly rather than record a sentinel count.
+            let face_count = u32::try_from(faces.len()).expect("face count fits u32");
+            scan_insert_stmt.execute(params![picture_id.id(), false, face_count])?;
 
             let mut face_insert_stmt = tx.prepare_cached(
                 "INSERT INTO pictures_faces (

@@ -2,6 +2,14 @@
 // SPDX-FileCopyrightText: © 2025 David Bliss
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Pixel-dimension to f32 arithmetic for computing thumbnail sizes; dimensions
+// are bounded by image sizes, so the cast lints are allowed module-wide.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
 
 use std::io::BufWriter;
 use std::{fs, io, path::Path, path::PathBuf, time::UNIX_EPOCH};

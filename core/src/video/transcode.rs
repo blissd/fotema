@@ -31,7 +31,9 @@ impl Transcoder {
     #[allow(clippy::must_use_candidate)]
     pub fn transcode(&self, video_id: VideoId, video_path: &Path) -> Result<PathBuf> {
         let transcoded_path = {
-            // Create a directory per 1000 videos
+            // Create a directory per 1000 videos. Video ids are positive and
+            // small, so i32 is ample for the partition number.
+            #[allow(clippy::cast_possible_truncation)]
             let partition = (video_id.id() / 1000) as i32;
             let partition = format!("{partition:0>4}");
             let file_name = format!("{video_id}.mkv");

@@ -54,7 +54,9 @@ impl MotionPhotoExtractor {
         debug!("Photo {:?} has an embedded motion video.", picture_path);
 
         let video_path = {
-            // Create a directory per 1000 motion photos
+            // Create a directory per 1000 motion photos. Picture ids are
+            // positive and small, so i32 is ample for the partition number.
+            #[allow(clippy::cast_possible_truncation)]
             let partition = (picture_id.id() / 1000) as i32;
             let partition = format!("{partition:0>4}");
             let file_name = format!("{picture_id}.mp4");
@@ -95,7 +97,8 @@ impl MotionPhotoExtractor {
             .is_some_and(|codec| codec == "hevc")
         {
             let transcoded_path = {
-                // Create a directory per 1000 motion photos
+                // Create a directory per 1000 motion photos.
+                #[allow(clippy::cast_possible_truncation)]
                 let partition = (picture_id.id() / 1000) as i32;
                 let partition = format!("{partition:0>4}");
                 let file_name = format!("{picture_id}_transcoded.mkv");

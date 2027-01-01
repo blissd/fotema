@@ -2,6 +2,15 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// This module converts between u32 pixel dimensions and f32 scale factors:
+// exactly the arithmetic the casts describe, with dimensions bounded by
+// image sizes. The cast lints are allowed module-wide.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+
 //! Shared image resizing built on `fast_image_resize`, so that all resizing in
 //! Fotema benefits from its SIMD-optimised resampling rather than image-rs.
 

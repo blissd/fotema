@@ -49,6 +49,9 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
     metadata.container_format = Some(String::from(context.format().description()));
 
     if let Some(stream) = context.streams().best(ffmpeg::media::Type::Video) {
+        // Duration in milliseconds; i64↔f64 round-trip loses precision far
+        // below a millisecond, which doesn't matter for display purposes.
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
         let duration = stream.duration() as f64 * f64::from(stream.time_base()) * 1000.0;
         metadata.duration = TimeDelta::try_milliseconds(duration as i64);
 
@@ -79,7 +82,11 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
         };
 
         if !f64::is_nan(rotation) {
-            metadata.rotation = Some(rotation as i32);
+            // Rotation is one of 0/90/180/270 in practice; the f64 comes from
+            // the AVDisplayMatrix and an i32 rounds any fractional junk away.
+            #[allow(clippy::cast_possible_truncation)]
+            let rotation = rotation as i32;
+            metadata.rotation = Some(rotation);
             debug!(
                 "rotation f64={}, metadata.rotation={:?}",
                 rotation, metadata.rotation

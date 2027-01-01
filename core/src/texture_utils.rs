@@ -13,7 +13,10 @@ use image::DynamicImage;
 // actual image decode).
 // takes ownership of the texture because gdk4::TextureDownloader
 // requires an owned instance.
+// Texture dimensions are non-negative ints behind the C API, so `as u32` is
+// the lossless widening the lints can't see.
 #[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::cast_sign_loss)]
 pub fn texture_to_rgba(texture: gdk4::Texture) -> Result<DynamicImage> {
     let width = texture.width() as u32;
     let height = texture.height() as u32;
