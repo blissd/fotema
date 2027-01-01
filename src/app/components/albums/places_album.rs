@@ -254,7 +254,7 @@ impl SimpleComponent for PlacesAlbum {
             PlacesAlbumInput::Zoom => {
                 let zoom_level = self.viewport.zoom_level();
                 debug!("zoom level = {}", zoom_level);
-                self.update_on_zoom(&PlacesAlbum::zoom_to_resolution(zoom_level));
+                self.update_on_zoom(PlacesAlbum::zoom_to_resolution(zoom_level));
                 // a zoom is also a move
                 self.update_on_move(&sender);
             }
@@ -300,8 +300,8 @@ impl PlacesAlbum {
         }
     }
 
-    fn update_on_zoom(&mut self, resolution: &h3o::Resolution) {
-        if self.resolution == *resolution {
+    fn update_on_zoom(&mut self, resolution: h3o::Resolution) {
+        if self.resolution == resolution {
             return;
         }
 
@@ -313,7 +313,7 @@ impl PlacesAlbum {
             self.resolution, resolution
         );
 
-        self.resolution = *resolution;
+        self.resolution = resolution;
 
         let data = self.state.read();
         self.cells.clear();
@@ -323,9 +323,9 @@ impl PlacesAlbum {
             // only want visual items with location
             .filter(|x| x.location.is_some())
             // make visual items in same cell adjacent
-            .sorted_by_key(|x| x.location.map(|y| y.to_cell(*resolution)))
+            .sorted_by_key(|x| x.location.map(|y| y.to_cell(resolution)))
             // group visual items in same cell
-            .chunk_by(|x| x.location.map(|y| y.to_cell(*resolution)))
+            .chunk_by(|x| x.location.map(|y| y.to_cell(resolution)))
             .into_iter()
             .filter(|(index, _)| index.is_some())
             .map(|(index, vs)| (index.unwrap(), vs))
@@ -538,7 +538,7 @@ impl PlacesAlbum {
         }
 
         self.viewport.set_zoom_level(DEFAULT_ZOOM_LEVEL);
-        self.update_on_zoom(&PlacesAlbum::zoom_to_resolution(DEFAULT_ZOOM_LEVEL));
+        self.update_on_zoom(PlacesAlbum::zoom_to_resolution(DEFAULT_ZOOM_LEVEL));
         self.update_on_move(sender);
         self.need_refresh = false;
     }

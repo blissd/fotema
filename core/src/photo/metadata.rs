@@ -109,7 +109,7 @@ fn from_exif(exif_data: &Exif) -> Result<Metadata> {
         }
 
         let offset = date_time.offset.unwrap_or(0); // offset in minutes
-        let offset = FixedOffset::east_opt((offset as i32) * 60)?;
+        let offset = FixedOffset::east_opt(i32::from(offset) * 60)?;
 
         let date = NaiveDate::from_ymd_opt(
             date_time.year.into(),

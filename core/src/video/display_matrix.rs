@@ -7,7 +7,7 @@ use byteorder::{ByteOrder, LittleEndian};
 
 /// fixed point to double
 fn conv_fp(x: i32) -> f64 {
-    x as f64 / 65536.0
+    f64::from(x) / 65536.0
 }
 
 /// Based on <https://ffmpeg.org/doxygen/3.4/display_8c_source.html>

@@ -21,16 +21,13 @@ pub enum AlbumSort {
 }
 
 impl AlbumSort {
-    pub fn sort<T>(&self, data: &mut [T]) {
-        if *self == AlbumSort::Descending {
+    pub fn sort<T>(self, data: &mut [T]) {
+        if self == AlbumSort::Descending {
             data.reverse();
         }
     }
 
-    pub fn scroll_to_end<T: RelmGridItem>(
-        &self,
-        grid: &mut TypedGridView<T, gtk::SingleSelection>,
-    ) {
+    pub fn scroll_to_end<T: RelmGridItem>(self, grid: &mut TypedGridView<T, gtk::SingleSelection>) {
         if grid.is_empty() {
             return;
         }

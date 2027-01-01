@@ -435,6 +435,11 @@ impl LazyThumbnailTask {
     /// center first (ties broken by recency). Unsubmitted requests stay
     /// pending, so newer scroll positions can re-rank them.
     fn drain(&mut self) {
+        // Hand a small batch to the bounded channel per pass. Drain runs
+        // again after every completion, so the channel stays shallow: the
+        // FIFO tracks the freshest ranking instead of hoarding stale work.
+        const BATCH: usize = 16;
+
         let Some(ref work_tx) = self.work_tx else {
             return;
         };
@@ -465,10 +470,7 @@ impl LazyThumbnailTask {
                 .then(b.ranking.priority.cmp(&a.ranking.priority)) // newer first on ties
         });
 
-        // Hand a small batch to the bounded channel per pass. Drain runs
-        // again after every completion, so the channel stays shallow: the
         // FIFO tracks the freshest ranking instead of hoarding stale work.
-        const BATCH: usize = 16;
         let mut sent = 0usize;
         for request in requests.into_iter().take(BATCH) {
             let id = request.visual.visual_id.clone();

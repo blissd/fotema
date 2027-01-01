@@ -57,7 +57,7 @@ impl Migrate {
 
         info!("Migrating {} faces", faces_to_migrate.len());
 
-        for f in faces_to_migrate.into_iter() {
+        for f in faces_to_migrate {
             let picture_path = self
                 .library_dir_base_path
                 .host_path

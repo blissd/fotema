@@ -66,8 +66,8 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
         metadata.video_codec = Some(String::from(codec.id().name()));
 
         if let Ok(video) = codec.decoder().video() {
-            metadata.width = Some(video.width() as u64);
-            metadata.height = Some(video.height() as u64);
+            metadata.width = Some(u64::from(video.width()));
+            metadata.height = Some(u64::from(video.height()));
         }
 
         let display_matrix = stream

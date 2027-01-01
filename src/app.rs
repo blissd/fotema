@@ -148,6 +148,9 @@ impl FromStr for FaceDetectionMode {
 
 /// Settings the user can change in the preferences dialog.
 /// Should not include any non-preference dialog settings like window size or maximization state.
+// Each bool is an independent user-facing preference toggle; grouping them
+// into enums would obscure that they are separate on/off switches.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
     /// Is selfies view enabled?

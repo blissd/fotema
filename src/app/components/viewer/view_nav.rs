@@ -512,8 +512,8 @@ impl SimpleAsyncComponent for ViewNav {
                     debug!("Page index after = {}", self.carousel_last_page_index);
 
                     self.events_to_suppress_count = (carousel_position_before
-                        - self.carousel_last_page_index as i32)
-                        .unsigned_abs();
+                        - i32::try_from(self.carousel_last_page_index).unwrap_or_default())
+                    .unsigned_abs();
                     debug!(
                         "Events to suppress count = {}",
                         self.events_to_suppress_count
@@ -628,6 +628,10 @@ impl SimpleAsyncComponent for ViewNav {
                     }
                 }
 
+                // Exact float comparison is intentional here: the carousel is
+                // scrolled programmatically to exactly 1.0 (middle page), and
+                // this fragile block relies on that invariant.
+                #[allow(clippy::float_cmp)]
                 if self.carousel_last_page_index != page_index
                     && self.carousel.position() != 1.0
                     && index > 1

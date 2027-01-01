@@ -45,6 +45,16 @@ similar_names = "warn"
 manual_midpoint = "warn"
 unnecessary_debug_formatting = "warn"
 used_underscore_binding = "warn"
+cast_lossless = "warn"
+cast_possible_wrap = "warn"
+explicit_iter_loop = "warn"
+explicit_into_iter_loop = "warn"
+float_cmp = "warn"
+items_after_statements = "warn"
+non_std_lazy_statics = "warn"
+return_self_not_must_use = "warn"
+struct_excessive_bools = "warn"
+trivially_copy_pass_by_ref = "warn"
 
 [lints]
 workspace = true
@@ -69,7 +79,6 @@ i18n-embed = { version = "0.16.0", features = ["fluent-system", "filesystem-asse
 rust-embed = "8.11.0"
 i18n-embed-fl = "0.10.0"
 unic-langid = "0.9.5"
-lazy_static = "1.4.0"
 libshumate-sys = "0.8.1"
 h3o = "0.12.0"
 ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "documents", "file_chooser", "gtk4"] }
