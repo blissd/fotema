@@ -753,12 +753,15 @@ impl SimpleAsyncComponent for App {
             ViewName::Videos,
             AlbumFilter::Videos,
         );
-        let (people_page, person_album, places_page, folders_album) = init_gallery_components(
+        let people_page = init_people_page(&startup_ctx, &people_repo, sender.input_sender());
+        let person_album = init_person_album(
             &startup_ctx,
             &people_repo,
             &thumb_ctx,
             sender.input_sender(),
         );
+        let places_page = init_places_page(&startup_ctx, &thumb_ctx, sender.input_sender());
+        let folders_album = init_folders_album(&startup_ctx, &thumb_ctx, sender.input_sender());
 
         // The Album component viewing the Folder view name, distinct from
         // the FoldersAlbum component (folders_album) above.
@@ -1238,21 +1241,13 @@ fn init_album_page(
     page
 }
 
-/// Launches the people, person, places, and folders gallery components with
-/// their state, layout, sort, and thumbnail subscriptions wired.
-#[allow(clippy::type_complexity)]
-fn init_gallery_components(
+/// Launches the people album component and wires its layout subscription.
+fn init_people_page(
     startup_ctx: &StartupContext,
     people_repo: &people::Repository,
-    thumb_ctx: &thumbnail_grid::ThumbnailContext,
     app_input: &relm4::Sender<AppMsg>,
-) -> (
-    Controller<PeopleAlbum>,
-    Controller<PersonAlbum>,
-    Controller<PlacesAlbum>,
-    Controller<FoldersAlbum>,
-) {
-    let people_page = PeopleAlbum::builder()
+) -> Controller<PeopleAlbum> {
+    let page = PeopleAlbum::builder()
         .launch((
             people_repo.clone(),
             startup_ctx.active_view.clone(),
@@ -1265,11 +1260,20 @@ fn init_gallery_components(
 
     startup_ctx
         .adaptive_layout
-        .subscribe(people_page.sender(), |layout| {
-            PeopleAlbumInput::Adapt(*layout)
-        });
+        .subscribe(page.sender(), |layout| PeopleAlbumInput::Adapt(*layout));
 
-    let person_album = PersonAlbum::builder()
+    page
+}
+
+/// Launches the individual person's album component and wires its state,
+/// layout, sort, and thumbnail subscriptions.
+fn init_person_album(
+    startup_ctx: &StartupContext,
+    people_repo: &people::Repository,
+    thumb_ctx: &thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<PersonAlbum> {
+    let album = PersonAlbum::builder()
         .launch((
             startup_ctx.state.clone(),
             people_repo.clone(),
@@ -1284,24 +1288,30 @@ fn init_gallery_components(
 
     startup_ctx
         .state
-        .subscribe(person_album.sender(), |_| PersonAlbumInput::Refresh);
+        .subscribe(album.sender(), |_| PersonAlbumInput::Refresh);
     startup_ctx
         .adaptive_layout
-        .subscribe(person_album.sender(), |layout| {
-            PersonAlbumInput::Adapt(*layout)
-        });
+        .subscribe(album.sender(), |layout| PersonAlbumInput::Adapt(*layout));
     startup_ctx
         .settings_state
-        .subscribe(person_album.sender(), |settings| {
+        .subscribe(album.sender(), |settings| {
             PersonAlbumInput::Sort(settings.album_sort)
         });
-    startup_ctx
-        .thumbnail_state
-        .subscribe(person_album.sender(), |st| {
-            PersonAlbumInput::ThumbnailStateChanged(st.clone())
-        });
+    startup_ctx.thumbnail_state.subscribe(album.sender(), |st| {
+        PersonAlbumInput::ThumbnailStateChanged(st.clone())
+    });
 
-    let places_page = PlacesAlbum::builder()
+    album
+}
+
+/// Launches the places album component and wires its state, layout, and
+/// thumbnail subscriptions.
+fn init_places_page(
+    startup_ctx: &StartupContext,
+    thumb_ctx: &thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<PlacesAlbum> {
+    let page = PlacesAlbum::builder()
         .launch((
             startup_ctx.state.clone(),
             startup_ctx.active_view.clone(),
@@ -1316,19 +1326,25 @@ fn init_gallery_components(
 
     startup_ctx
         .state
-        .subscribe(places_page.sender(), |_| PlacesAlbumInput::Refresh);
-    startup_ctx
-        .thumbnail_state
-        .subscribe(places_page.sender(), |st| {
-            PlacesAlbumInput::ThumbnailStateChanged(st.clone())
-        });
+        .subscribe(page.sender(), |_| PlacesAlbumInput::Refresh);
+    startup_ctx.thumbnail_state.subscribe(page.sender(), |st| {
+        PlacesAlbumInput::ThumbnailStateChanged(st.clone())
+    });
     startup_ctx
         .adaptive_layout
-        .subscribe(places_page.sender(), |layout| {
-            PlacesAlbumInput::Adapt(*layout)
-        });
+        .subscribe(page.sender(), |layout| PlacesAlbumInput::Adapt(*layout));
 
-    let folders_album = FoldersAlbum::builder()
+    page
+}
+
+/// Launches the folders album component and wires its state, layout, and
+/// thumbnail subscriptions.
+fn init_folders_album(
+    startup_ctx: &StartupContext,
+    thumb_ctx: &thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<FoldersAlbum> {
+    let album = FoldersAlbum::builder()
         .launch((
             startup_ctx.state.clone(),
             startup_ctx.active_view.clone(),
@@ -1340,19 +1356,15 @@ fn init_gallery_components(
 
     startup_ctx
         .state
-        .subscribe(folders_album.sender(), |_| FoldersAlbumInput::Refresh);
-    startup_ctx
-        .thumbnail_state
-        .subscribe(folders_album.sender(), |st| {
-            FoldersAlbumInput::ThumbnailStateChanged(st.clone())
-        });
+        .subscribe(album.sender(), |_| FoldersAlbumInput::Refresh);
+    startup_ctx.thumbnail_state.subscribe(album.sender(), |st| {
+        FoldersAlbumInput::ThumbnailStateChanged(st.clone())
+    });
     startup_ctx
         .adaptive_layout
-        .subscribe(folders_album.sender(), |layout| {
-            FoldersAlbumInput::Adapt(*layout)
-        });
+        .subscribe(album.sender(), |layout| FoldersAlbumInput::Adapt(*layout));
 
-    (people_page, person_album, places_page, folders_album)
+    album
 }
 
 /// Creates the main window chrome widgets: the picture navigation view, the
