@@ -238,42 +238,9 @@ impl SimpleComponent for PersonAlbum {
             PersonAlbumInput::View(person) => {
                 info!("Viewing album for person: {}", person.person_id);
 
-                let thumbnail_path = person
-                    .large_thumbnail_path
-                    .as_ref()
-                    .filter(|p| p.exists())
-                    .or(person.small_thumbnail_path.as_ref());
+                self.set_avatar_from_person(&person);
 
-                if let Some(ref thumbnail_path) = thumbnail_path {
-                    let img = gdk::Texture::from_filename(thumbnail_path).ok();
-                    self.avatar.set_custom_image(img.as_ref());
-                }
-
-                self.avatar.set_text(Some(&person.name));
-
-                if !self.avatar.is_visible() {
-                    self.avatar.set_visible(true);
-                }
-
-                self.picture_ids = self
-                    .repo
-                    .find_pictures_for_person(person.person_id)
-                    .unwrap_or_default();
-                info!(
-                    "Person {} has {} items to view.",
-                    person.person_id,
-                    self.picture_ids.len()
-                );
-                self.album.sender().emit(AlbumInput::Activate);
-                self.album
-                    .sender()
-                    .emit(AlbumInput::Filter(AlbumFilter::Any(
-                        self.picture_ids.clone(),
-                    )));
-                self.album.sender().emit(AlbumInput::ScrollToTop);
-
-                self.title.set_label(&person.name);
-                self.person = Some(person);
+                self.show_pictures(person);
             }
             PersonAlbumInput::Selected(visual_id) => {
                 let _ = sender.output(PersonAlbumOutput::Selected(
@@ -299,59 +266,7 @@ impl SimpleComponent for PersonAlbum {
                 }
             }
             PersonAlbumInput::RenameDialog => {
-                let Some(ref person) = self.person else {
-                    info!("Asked to rename person, but no person for album");
-                    return;
-                };
-                info!("Renaming {}", person.person_id);
-
-                let person_name = gtk::Entry::builder()
-                    .placeholder_text(fl!("person-rename-dialog", "placeholder"))
-                    .input_purpose(gtk::InputPurpose::Name)
-                    .build();
-
-                let dialog = adw::AlertDialog::builder()
-                    .heading(fl!("person-rename-dialog", "heading"))
-                    .close_response("cancel")
-                    .default_response("rename")
-                    .extra_child(&person_name)
-                    .build();
-
-                dialog.add_response("cancel", "Cancel");
-                dialog.set_default_response(Some("cancel"));
-                dialog.set_close_response("cancel");
-
-                dialog.add_response("rename", "Rename");
-                dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
-
-                {
-                    let person_name = person_name.clone();
-                    let sender = sender.clone();
-                    dialog.connect_response(None, move |_, response| {
-                        if response == "rename" {
-                            let name = person_name.text();
-                            sender.input(PersonAlbumInput::Rename(name.into()));
-                        }
-                    });
-                }
-
-                {
-                    let person_name = person_name.clone();
-                    let sender = sender.clone();
-                    let dialog = dialog.clone();
-                    person_name.clone().connect_activate(move |_| {
-                        dialog.close();
-                        let name = person_name.text();
-                        sender.input(PersonAlbumInput::Rename(name.into()));
-                    });
-                }
-
-                if let Some(root) = gtk::Widget::root(self.avatar.widget_ref()) {
-                    dialog.present(Some(&root));
-                    person_name.grab_focus();
-                } else {
-                    error!("Couldn't get root widget!");
-                }
+                self.show_rename_dialog(&sender);
             }
             PersonAlbumInput::Rename(name) => {
                 let Some(ref mut person) = self.person else {
@@ -370,37 +285,7 @@ impl SimpleComponent for PersonAlbum {
                 let _ = sender.output(PersonAlbumOutput::Renamed);
             }
             PersonAlbumInput::DeleteDialog => {
-                let Some(ref person) = self.person else {
-                    info!("Asked to delete person, but no person for album");
-                    return;
-                };
-                info!("Starting delete flow for person: {}", person.person_id);
-
-                let dialog = adw::AlertDialog::builder()
-                    .heading(fl!("person-delete-dialog", "heading"))
-                    .body(fl!("person-delete-dialog", "body"))
-                    .close_response("cancel")
-                    .default_response("delete")
-                    .build();
-
-                dialog.add_response("cancel", &fl!("person-delete-dialog", "cancel-button"));
-                dialog.set_default_response(Some("cancel"));
-                dialog.set_close_response("cancel");
-
-                dialog.add_response("delete", &fl!("person-delete-dialog", "delete-button"));
-                dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-
-                dialog.connect_response(None, move |_, response| {
-                    if response == "delete" {
-                        sender.input(PersonAlbumInput::Delete);
-                    }
-                });
-
-                if let Some(root) = gtk::Widget::root(self.avatar.widget_ref()) {
-                    dialog.present(Some(&root));
-                } else {
-                    error!("Couldn't get root widget!");
-                }
+                self.show_delete_dialog(sender.clone());
             }
             PersonAlbumInput::ThumbnailStateChanged(st) => {
                 self.album
@@ -421,6 +306,147 @@ impl SimpleComponent for PersonAlbum {
                 self.picture_ids.clear();
                 let _ = sender.output(PersonAlbumOutput::Deleted);
             }
+        }
+    }
+}
+
+impl PersonAlbum {
+    /// Loads the pictures for `person` into the album grid and scrolls to the
+    /// top.
+    fn show_pictures(&mut self, person: people::model::Person) {
+        self.picture_ids = self
+            .repo
+            .find_pictures_for_person(person.person_id)
+            .unwrap_or_default();
+        info!(
+            "Person {} has {} items to view.",
+            person.person_id,
+            self.picture_ids.len()
+        );
+        self.album.sender().emit(AlbumInput::Activate);
+        self.album
+            .sender()
+            .emit(AlbumInput::Filter(AlbumFilter::Any(
+                self.picture_ids.clone(),
+            )));
+        self.album.sender().emit(AlbumInput::ScrollToTop);
+
+        self.title.set_label(&person.name);
+        self.person = Some(person);
+    }
+
+    /// Sets the avatar image/text from a person's thumbnails.
+    fn set_avatar_from_person(&self, person: &people::model::Person) {
+        let thumbnail_path = person
+            .large_thumbnail_path
+            .as_ref()
+            .filter(|p| p.exists())
+            .or(person.small_thumbnail_path.as_ref());
+
+        if let Some(ref thumbnail_path) = thumbnail_path {
+            let img = gdk::Texture::from_filename(thumbnail_path).ok();
+            self.avatar.set_custom_image(img.as_ref());
+        }
+
+        self.avatar.set_text(Some(&person.name));
+
+        if !self.avatar.is_visible() {
+            self.avatar.set_visible(true);
+        }
+    }
+
+    /// Presents the dialog for renaming a person. On confirmation emits
+    /// `PersonAlbumInput::Rename` with the entered name.
+    fn show_rename_dialog(&self, sender: &ComponentSender<PersonAlbum>) {
+        let Some(ref person) = self.person else {
+            info!("Asked to rename person, but no person for album");
+            return;
+        };
+        info!("Renaming {}", person.person_id);
+
+        let person_name = gtk::Entry::builder()
+            .placeholder_text(fl!("person-rename-dialog", "placeholder"))
+            .input_purpose(gtk::InputPurpose::Name)
+            .build();
+
+        let dialog = adw::AlertDialog::builder()
+            .heading(fl!("person-rename-dialog", "heading"))
+            .close_response("cancel")
+            .default_response("rename")
+            .extra_child(&person_name)
+            .build();
+
+        dialog.add_response("cancel", "Cancel");
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+
+        dialog.add_response("rename", "Rename");
+        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+
+        {
+            let person_name = person_name.clone();
+            let sender = sender.clone();
+            dialog.connect_response(None, move |_, response| {
+                if response == "rename" {
+                    let name = person_name.text();
+                    sender.input(PersonAlbumInput::Rename(name.into()));
+                }
+            });
+        }
+
+        {
+            let person_name = person_name.clone();
+            let sender = sender.clone();
+            let dialog = dialog.clone();
+            person_name.clone().connect_activate(move |_| {
+                dialog.close();
+                let name = person_name.text();
+                sender.input(PersonAlbumInput::Rename(name.into()));
+            });
+        }
+
+        if let Some(root) = gtk::Widget::root(self.avatar.widget_ref()) {
+            dialog.present(Some(&root));
+            person_name.grab_focus();
+        } else {
+            error!("Couldn't get root widget!");
+        }
+    }
+
+    /// Presents the confirmation dialog for deleting a person. On confirmation
+    /// emits `PersonAlbumInput::Delete`.
+    #[allow(clippy::needless_pass_by_value)] // sender must outlive dialog closure
+    fn show_delete_dialog(&self, sender: ComponentSender<PersonAlbum>) {
+        let Some(ref person) = self.person else {
+            info!("Asked to delete person, but no person for album");
+            return;
+        };
+        info!("Starting delete flow for person: {}", person.person_id);
+
+        let dialog = adw::AlertDialog::builder()
+            .heading(fl!("person-delete-dialog", "heading"))
+            .body(fl!("person-delete-dialog", "body"))
+            .close_response("cancel")
+            .default_response("delete")
+            .build();
+
+        dialog.add_response("cancel", &fl!("person-delete-dialog", "cancel-button"));
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+
+        dialog.add_response("delete", &fl!("person-delete-dialog", "delete-button"));
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+
+        dialog.connect_response(None, move |_, response| {
+            if response == "delete" {
+                sender.input(PersonAlbumInput::Delete);
+            }
+        });
+
+        if let Some(root) = gtk::Widget::root(self.avatar.widget_ref()) {
+            dialog.present(Some(&root));
+        } else {
+            error!("Couldn't get root widget!");
         }
     }
 }
