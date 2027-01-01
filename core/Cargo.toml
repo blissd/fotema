@@ -37,7 +37,6 @@ walkdir = "3.1.0"
 opencv = {version = "0.102.0", default-features = false, features = ["clang-runtime", "features2d", "objdetect", "imgcodecs", "dnn"]}
 itertools = "0.14.0"
 reqwest = { version = "0.13.4", features = ["blocking"] }
-futures = "0.3.32"
 url = "2.5.7"
 md5 = "0.8.0"
 png = "0.18.0"

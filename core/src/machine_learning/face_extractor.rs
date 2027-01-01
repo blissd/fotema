@@ -178,8 +178,7 @@ impl FaceExtractor {
 
         let mut faces: Vec<(DetectedFace, String)> = vec![];
 
-        for i in 0..(self.detectors.len()) {
-            let (ref mut detector, ref name) = self.detectors[i];
+        for (detector, name) in &mut self.detectors {
             let result = detector.detect(image.view().into_dyn());
             if let Ok(detected_faces) = result {
                 for f in detected_faces {
