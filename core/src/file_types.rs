@@ -58,7 +58,7 @@ mod tests {
             "avif", "exr", "heic", "jpeg", "jpg", "jxl", "png", "qoi", "tiff", "webp", "gif",
         ] {
             assert!(
-                is_supported_picture(&Path::new(&format!("photo.{ext}"))),
+                is_supported_picture(Path::new(&format!("photo.{ext}"))),
                 "photo.{ext}"
             );
         }
@@ -90,7 +90,7 @@ mod tests {
             "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "mts", "mpg", "wmv",
         ] {
             assert!(
-                is_supported_video(&Path::new(&format!("clip.{ext}"))),
+                is_supported_video(Path::new(&format!("clip.{ext}"))),
                 "clip.{ext}"
             );
         }

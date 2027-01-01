@@ -663,7 +663,7 @@ mod tests {
     fn first_scroll_position_always_queues() {
         // last_center starts at NaN: the very first observed position must
         // queue, whatever its page size.
-        let mut t = trigger();
+        let t = trigger();
         assert!(t.should_queue(0.0, 10.0));
         assert!(t.should_queue(50.0, 10.0));
     }

@@ -107,8 +107,12 @@ mod tests {
         // numerically a no-op (as is `.round()` on an already-integral
         // degree), so non-quarter-turn angles pass through unchanged apart
         // from negation. Callers presumably must tolerate that.
+        // 45 degrees: cos = sin = 1/sqrt(2). fp() quantizes to 1/65536, so
+        // the matrix holds an approximation of the constant, and the assertion
+        // expects the angle the approximation yields (-45), not -45 exactly.
+        let frac_1_sqrt_2 = std::f64::consts::FRAC_1_SQRT_2;
         assert_eq!(
-            av_display_rotation_get(&matrix(fp(0.7071), fp(0.7071))),
+            av_display_rotation_get(&matrix(fp(frac_1_sqrt_2), fp(frac_1_sqrt_2))),
             -45.0
         );
         assert_eq!(av_display_rotation_get(&matrix(fp(0.8660), fp(0.5))), -30.0);

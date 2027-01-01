@@ -309,7 +309,7 @@ mod tests {
     }
 
     /// Generates a thumbnail for a fixture into a fresh temp dir and returns
-    /// (generated thumbnail dynamic image, thumbnails base dir, FlatpakPathBuf).
+    /// (generated thumbnail dynamic image, thumbnails base dir, `FlatpakPathBuf`).
     fn generate_normal(name: &str) -> (DynamicImage, PathBuf, FlatpakPathBuf) {
         let base = tempfile::tempdir().unwrap();
         let host_path = fixture(name);
@@ -337,7 +337,7 @@ mod tests {
         let (_img, base, path) = generate_normal("Dog.jpg");
 
         let expected = file::get_thumbnail_path(&base, &path.host_path, ThumbnailSize::Normal);
-        assert!(expected.exists(), "thumbnail missing at {:?}", expected);
+        assert!(expected.exists(), "thumbnail missing at {expected:?}");
 
         // Dimensions must not exceed the requested size on the longest edge.
         let decoded = image::open(&expected).unwrap();
@@ -345,8 +345,8 @@ mod tests {
 
         // XDG standard text chunks must be embedded.
         let png_file = fs::File::open(&expected).unwrap();
-        let decoder = png::Decoder::new(std::io::BufReader::new(png_file));
-        let reader = decoder.read_info().unwrap();
+        let png_reader = png::Decoder::new(std::io::BufReader::new(png_file));
+        let reader = png_reader.read_info().unwrap();
         let chunks: Vec<_> = reader.info().uncompressed_latin1_text.clone();
         assert!(
             chunks.iter().any(|c| c.keyword == "Thumb::URI"),
