@@ -48,6 +48,10 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
 
     metadata.container_format = Some(String::from(context.format().description()));
 
+    // NEGEDT DELIBERATE LINT VIOLATION - do not merge: unused variable fires
+    // a rustc warning, which the clippy -D warnings CI gate must catch.
+    let negtest_dead_code = 42;
+
     if let Some(stream) = context.streams().best(ffmpeg::media::Type::Video) {
         // Duration in milliseconds; i64↔f64 round-trip loses precision far
         // below a millisecond, which doesn't matter for display purposes.
