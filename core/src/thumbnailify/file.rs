@@ -21,6 +21,7 @@ use crate::FlatpakPathBuf;
 use crate::thumbnailify::hash;
 use crate::thumbnailify::{error::ThumbnailError, sizes::ThumbnailSize};
 
+#[must_use]
 pub fn get_thumbnail_path(
     thumbnails_base_dir: &Path,
     host_path: &Path,
@@ -152,6 +153,7 @@ pub fn get_failed_thumbnail_output(thumbnails_base_dir: &Path, hash: &str) -> Pa
 
 /// Returns the output path for a failed thumbnail marker.
 /// This uses the fails folder under the thumbnails cache.
+#[must_use]
 pub fn is_failed(thumbnails_base_dir: &Path, host_path: &Path) -> bool {
     let file_uri = get_file_uri(host_path)
         .unwrap_or_else(|e| panic!("Cannot URI-encode path {}: {e}", host_path.display()));

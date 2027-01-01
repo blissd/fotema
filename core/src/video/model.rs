@@ -13,11 +13,13 @@ use std::path::PathBuf;
 pub struct VideoId(i64);
 
 impl VideoId {
+    #[must_use]
     pub fn new(id: i64) -> Self {
         Self(id)
     }
 
     /// FIXME replace this with a To/From SQL implementation.
+    #[must_use]
     pub fn id(&self) -> i64 {
         self.0
     }
@@ -52,14 +54,17 @@ pub struct Video {
 }
 
 impl Video {
+    #[must_use]
     pub fn thumbnail_hash(&self) -> String {
         self.path.thumbnail_hash()
     }
 
+    #[must_use]
     pub fn host_path(&self) -> &PathBuf {
         &self.path.host_path
     }
 
+    #[must_use]
     pub fn sandbox_path(&self) -> &PathBuf {
         &self.path.sandbox_path
     }

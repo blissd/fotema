@@ -20,11 +20,13 @@ impl Display for YearMonth {
 }
 
 impl YearMonth {
+    #[must_use]
     pub fn new(year: Year, month: Month) -> YearMonth {
         YearMonth { year, month }
     }
 }
 
+#[must_use]
 pub fn format_hhmmss(delta: &TimeDelta) -> String {
     let total_seconds = delta.num_seconds();
     let seconds = total_seconds % 60;

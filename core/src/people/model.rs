@@ -17,6 +17,7 @@ pub struct FaceDetectionCandidate {
 }
 
 impl FaceDetectionCandidate {
+    #[must_use]
     pub fn thumbnail_hash(&self) -> String {
         thumbnailify::compute_hash_for_path(&self.path.host_path)
     }
@@ -27,11 +28,13 @@ impl FaceDetectionCandidate {
 pub struct FaceId(i64);
 
 impl FaceId {
+    #[must_use]
     pub fn new(id: i64) -> Self {
         Self(id)
     }
 
     /// FIXME replace this with a To/From SQL implementation.
+    #[must_use]
     pub fn id(&self) -> i64 {
         self.0
     }
@@ -52,6 +55,7 @@ pub struct Person {
 }
 
 impl Person {
+    #[must_use]
     pub fn thumbnail_path(&self) -> Option<&PathBuf> {
         if self
             .large_thumbnail_path
@@ -70,11 +74,13 @@ impl Person {
 pub struct PersonId(i64);
 
 impl PersonId {
+    #[must_use]
     pub fn new(id: i64) -> Self {
         Self(id)
     }
 
     /// FIXME replace this with a To/From SQL implementation.
+    #[must_use]
     pub fn id(&self) -> i64 {
         self.0
     }
@@ -153,6 +159,7 @@ pub struct DetectedFace {
 }
 
 impl DetectedFace {
+    #[must_use]
     pub fn landmarks_as_mat(&self) -> Mat {
         // NOTE landmarks are relative to source image, not the bounds, so must translate x and y.
         Mat::from_exact_iter(
@@ -179,6 +186,7 @@ impl DetectedFace {
     }
 
     /// Computes the centre of a face.
+    #[must_use]
     pub fn centre(&self) -> (f32, f32) {
         // Use the midpoint between the eyes as the centre of the thumbnail.
         let x = f32::midpoint(self.left_eye.0, self.right_eye.0);

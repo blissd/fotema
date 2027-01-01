@@ -5,7 +5,7 @@
 # Framework preludes are designed to be glob-imported (GTK-rs, relm4, rayon,
 # opencv): listing every extension trait manually would fight the intended
 # ergonomics. Everything else must import names explicitly.
-allow-wildcard-imports = [
+allowed-wildcard-imports = [
     "relm4::prelude",
     "relm4::gtk::prelude",
     "relm4::adw::prelude",

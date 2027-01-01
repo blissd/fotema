@@ -18,6 +18,7 @@ pub fn compute_hash(input: &str) -> String {
     hash
 }
 
+#[must_use]
 pub fn compute_hash_for_path(host_path: &Path) -> String {
     // Paths reaching this function originate from the library scanner, which
     // only ever stores absolute paths, so conversion always succeeds. A

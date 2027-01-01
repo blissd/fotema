@@ -30,6 +30,7 @@ impl GPSCoord {
     /// Convert to decimal degrees.
     /// Careful! Might produce an `is_nan()` value,
     /// which will break things like SQL not-null constraints.
+    #[must_use]
     pub fn to_f64(&self) -> f64 {
         let sign = if self.sing { 1. } else { -1. };
 
@@ -39,6 +40,7 @@ impl GPSCoord {
         sign * (self.deg + min / 60. + sec / 60. / 60.)
     }
 
+    #[must_use]
     pub fn to_f64_safe(&self) -> Option<f64> {
         let decimal = self.to_f64();
         if decimal == 0.0 || (decimal.is_normal() && !decimal.is_subnormal()) {

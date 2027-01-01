@@ -25,6 +25,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 /// Encode a path as a base 64 string.
+#[must_use]
 pub fn to_base64(p: &Path) -> String {
     BASE64_STANDARD.encode(p.as_os_str().as_bytes())
 }

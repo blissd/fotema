@@ -21,10 +21,12 @@ pub use crate::photo::model::Orientation as PictureOrientation;
 pub struct VisualId(String);
 
 impl VisualId {
+    #[must_use]
     pub fn new(id: String) -> Self {
         Self(id)
     }
 
+    #[must_use]
     pub fn id(&self) -> &String {
         &self.0
     }
@@ -83,6 +85,7 @@ pub struct Visual {
 }
 
 impl Visual {
+    #[must_use]
     pub fn path(&self) -> &FlatpakPathBuf {
         self.picture_path
             .as_ref()
@@ -90,38 +93,47 @@ impl Visual {
             .expect("Must have either picture path or video path")
     }
 
+    #[must_use]
     pub fn sandbox_path(&self) -> &PathBuf {
         &self.path().sandbox_path
     }
 
+    #[must_use]
     pub fn host_path(&self) -> &PathBuf {
         &self.path().host_path
     }
 
+    #[must_use]
     pub fn thumbnail_hash(&self) -> String {
         thumbnailify::compute_hash_for_path(self.host_path())
     }
 
+    #[must_use]
     pub fn is_selfie(&self) -> bool {
         self.is_selfie.is_some_and(|x| x)
     }
 
+    #[must_use]
     pub fn is_motion_photo(&self) -> bool {
         self.is_live_photo
     }
 
+    #[must_use]
     pub fn is_photo_only(&self) -> bool {
         self.picture_id.is_some() && self.video_id.is_none() && !self.is_live_photo
     }
 
+    #[must_use]
     pub fn is_video_only(&self) -> bool {
         self.picture_id.is_none() && self.video_id.is_some()
     }
 
+    #[must_use]
     pub fn year(&self) -> u32 {
         self.ordering_ts.date_naive().year_ce().1
     }
 
+    #[must_use]
     pub fn year_month(&self) -> YearMonth {
         let date = self.ordering_ts.date_naive();
         let year = date.year();
@@ -131,6 +143,7 @@ impl Visual {
     }
 
     // TODO should really just compute this in photo_info.rs
+    #[must_use]
     pub fn folder_name(&self) -> Option<String> {
         self.parent_path
             .file_name()
