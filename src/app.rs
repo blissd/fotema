@@ -201,6 +201,16 @@ type ActiveView = Arc<relm4::SharedState<ViewName>>;
 // State is loaded by the `load_library` background task.
 type SharedState = Arc<relm4::SharedState<Vec<Arc<fotema_core::Visual>>>>;
 
+/// Handles to the state shared between components at startup. Bundled so the
+/// init helpers take one argument instead of a list of clones.
+struct StartupContext {
+    state: SharedState,
+    active_view: ActiveView,
+    adaptive_layout: Arc<adaptive::LayoutState>,
+    settings_state: SettingsState,
+    thumbnail_state: ThumbnailSharedState,
+}
+
 pub(super) struct App {
     adaptive_layout: Arc<adaptive::LayoutState>,
 
@@ -583,6 +593,9 @@ impl SimpleAsyncComponent for App {
         }
     }
 
+    // Linear wiring of components, widgets, and subscriptions; not easily
+    // divided into cohesive helpers, so it stays as one sequence.
+    #[allow(clippy::too_many_lines)]
     async fn init(
         _init: Self::Init,
         root: Self::Root,
@@ -622,6 +635,14 @@ impl SimpleAsyncComponent for App {
         }
 
         let thumbnail_state: ThumbnailSharedState = Arc::new(relm4::SharedState::new());
+
+        let startup_ctx = StartupContext {
+            state: state.clone(),
+            active_view: active_view.clone(),
+            adaptive_layout: adaptive_layout.clone(),
+            settings_state: settings_state.clone(),
+            thumbnail_state: thumbnail_state.clone(),
+        };
 
         let photo_thumbnailer =
             fotema_core::photo::PhotoThumbnailer::build((*thumbnailer).clone()).unwrap();
@@ -709,172 +730,48 @@ impl SimpleAsyncComponent for App {
             ViewNavInput::Sort(settings.album_sort)
         });
 
-        let selfies_page = Album::builder()
-            .launch((
-                state.clone(),
-                active_view.clone(),
-                ViewName::Selfies,
-                AlbumFilter::Selfies,
-                thumb_ctx.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
-                AlbumOutput::ScrollOffset(_) => AppMsg::Ignore,
-            });
-
-        state.subscribe(selfies_page.sender(), |_| AlbumInput::Refresh);
-        adaptive_layout.subscribe(selfies_page.sender(), |layout| AlbumInput::Adapt(*layout));
-        settings_state.subscribe(selfies_page.sender(), |settings| {
-            AlbumInput::Sort(settings.album_sort)
-        });
-        thumbnail_state.subscribe(selfies_page.sender(), |st| {
-            AlbumInput::ThumbnailStateChanged(st.clone())
-        });
-
+        let selfies_page = init_album_page(
+            &startup_ctx,
+            thumb_ctx.clone(),
+            sender.input_sender(),
+            ViewName::Selfies,
+            AlbumFilter::Selfies,
+        );
         let show_selfies = AppWidgets::show_selfies();
 
-        let motion_page = Album::builder()
-            .launch((
-                state.clone(),
-                active_view.clone(),
-                ViewName::Animated,
-                AlbumFilter::Motion,
-                thumb_ctx.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
-                AlbumOutput::ScrollOffset(_) => AppMsg::Ignore,
-            });
-
-        state.subscribe(motion_page.sender(), |_| AlbumInput::Refresh);
-        adaptive_layout.subscribe(motion_page.sender(), |layout| AlbumInput::Adapt(*layout));
-        settings_state.subscribe(motion_page.sender(), |settings| {
-            AlbumInput::Sort(settings.album_sort)
-        });
-        thumbnail_state.subscribe(motion_page.sender(), |st| {
-            AlbumInput::ThumbnailStateChanged(st.clone())
-        });
-
-        let videos_page = Album::builder()
-            .launch((
-                state.clone(),
-                active_view.clone(),
-                ViewName::Videos,
-                AlbumFilter::Videos,
-                thumb_ctx.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
-                AlbumOutput::ScrollOffset(_) => AppMsg::Ignore,
-            });
-
-        state.subscribe(videos_page.sender(), |_| AlbumInput::Refresh);
-        adaptive_layout.subscribe(videos_page.sender(), |layout| AlbumInput::Adapt(*layout));
-        settings_state.subscribe(videos_page.sender(), |settings| {
-            AlbumInput::Sort(settings.album_sort)
-        });
-        thumbnail_state.subscribe(videos_page.sender(), |st| {
-            AlbumInput::ThumbnailStateChanged(st.clone())
-        });
-
-        let people_page = PeopleAlbum::builder()
-            .launch((
-                people_repo.clone(),
-                active_view.clone(),
-                settings_state.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PeopleAlbumOutput::Selected(person) => AppMsg::ViewPerson(person),
-                PeopleAlbumOutput::EnableFaceDetection => AppMsg::ScanPicturesForFaces,
-            });
-
-        adaptive_layout.subscribe(people_page.sender(), |layout| {
-            PeopleAlbumInput::Adapt(*layout)
-        });
-
-        let person_album = PersonAlbum::builder()
-            .launch((
-                state.clone(),
-                people_repo.clone(),
-                active_view.clone(),
-                thumb_ctx.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PersonAlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
-                PersonAlbumOutput::Deleted => AppMsg::PersonDeleted,
-                PersonAlbumOutput::Renamed => AppMsg::PersonRenamed,
-            });
-
-        state.subscribe(person_album.sender(), |_| PersonAlbumInput::Refresh);
-        adaptive_layout.subscribe(person_album.sender(), |layout| {
-            PersonAlbumInput::Adapt(*layout)
-        });
-        settings_state.subscribe(person_album.sender(), |settings| {
-            PersonAlbumInput::Sort(settings.album_sort)
-        });
-        thumbnail_state.subscribe(person_album.sender(), |st| {
-            PersonAlbumInput::ThumbnailStateChanged(st.clone())
-        });
-
-        let places_page = PlacesAlbum::builder()
-            .launch((state.clone(), active_view.clone(), thumb_ctx.clone()))
-            .forward(sender.input_sender(), |msg| match msg {
-                PlacesAlbumOutput::View(visual_id) => {
-                    AppMsg::View(visual_id.clone(), AlbumFilter::One(visual_id))
-                }
-                PlacesAlbumOutput::GeographicArea(cell_index) => {
-                    AppMsg::ViewGeographicArea(cell_index)
-                }
-            });
-
-        state.subscribe(places_page.sender(), |_| PlacesAlbumInput::Refresh);
-        thumbnail_state.subscribe(places_page.sender(), |st| {
-            PlacesAlbumInput::ThumbnailStateChanged(st.clone())
-        });
-        adaptive_layout.subscribe(places_page.sender(), |layout| {
-            PlacesAlbumInput::Adapt(*layout)
-        });
-
-        let folders_album = FoldersAlbum::builder()
-            .launch((state.clone(), active_view.clone(), thumb_ctx.clone()))
-            .forward(sender.input_sender(), |msg| match msg {
-                FoldersAlbumOutput::FolderSelected(path) => AppMsg::ViewFolder(path),
-            });
-
-        state.subscribe(folders_album.sender(), |_| FoldersAlbumInput::Refresh);
-        thumbnail_state.subscribe(folders_album.sender(), |st| {
-            FoldersAlbumInput::ThumbnailStateChanged(st.clone())
-        });
-        adaptive_layout.subscribe(folders_album.sender(), |layout| {
-            FoldersAlbumInput::Adapt(*layout)
-        });
+        let motion_page = init_album_page(
+            &startup_ctx,
+            thumb_ctx.clone(),
+            sender.input_sender(),
+            ViewName::Animated,
+            AlbumFilter::Motion,
+        );
+        let videos_page = init_album_page(
+            &startup_ctx,
+            thumb_ctx.clone(),
+            sender.input_sender(),
+            ViewName::Videos,
+            AlbumFilter::Videos,
+        );
+        let people_page = init_people_page(&startup_ctx, &people_repo, sender.input_sender());
+        let person_album = init_person_album(
+            &startup_ctx,
+            &people_repo,
+            &thumb_ctx,
+            sender.input_sender(),
+        );
+        let places_page = init_places_page(&startup_ctx, &thumb_ctx, sender.input_sender());
+        let folders_album = init_folders_album(&startup_ctx, &thumb_ctx, sender.input_sender());
 
         // The Album component viewing the Folder view name, distinct from
         // the FoldersAlbum component (folders_album) above.
-        let folder_view_album = Album::builder()
-            .launch((
-                state.clone(),
-                active_view.clone(),
-                ViewName::Folder,
-                AlbumFilter::None,
-                thumb_ctx.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
-                AlbumOutput::ScrollOffset(_) => AppMsg::Ignore,
-            });
-
-        state.subscribe(folder_view_album.sender(), |_| AlbumInput::Refresh);
-        adaptive_layout.subscribe(folder_view_album.sender(), |layout| {
-            AlbumInput::Adapt(*layout)
-        });
-        settings_state.subscribe(folder_view_album.sender(), |settings| {
-            AlbumInput::Sort(settings.album_sort)
-        });
-        thumbnail_state.subscribe(folder_view_album.sender(), |st| {
-            AlbumInput::ThumbnailStateChanged(st.clone())
-        });
-
+        let folder_view_album = init_album_page(
+            &startup_ctx,
+            thumb_ctx.clone(),
+            sender.input_sender(),
+            ViewName::Folder,
+            AlbumFilter::None,
+        );
         let about_dialog = AboutDialog::builder().launch(root.clone()).detach();
 
         let preferences_dialog = PreferencesDialog::builder()
@@ -940,44 +837,21 @@ impl SimpleAsyncComponent for App {
 
         let widgets = view_output!();
 
-        let mut actions = RelmActionGroup::<WindowActionGroup>::new();
-
-        let about_action = {
-            let sender = model.about_dialog.sender().clone();
-            RelmAction::<AboutAction>::new_stateless(move |_| {
-                sender.send(()).unwrap();
-            })
-        };
-
-        let preferences_action = {
-            let sender = model.preferences_dialog.sender().clone();
-            RelmAction::<PreferencesAction>::new_stateless(move |_| {
-                sender.send(PreferencesInput::Present).unwrap();
-            })
-        };
-
-        actions.add_action(about_action);
-        actions.add_action(preferences_action);
-
-        actions.register_for_widget(&widgets.main_window);
+        register_window_actions(&model, &widgets);
 
         widgets.load_window_size();
 
         // Get startup window size and propagate so all components have correct narrow/wide layout.
         sender.input(AppMsg::Activate(widgets.main_window.default_width()));
 
-        let settings = settings_state.read();
-        let is_onboarding_complete =
-            settings.is_onboarding_complete && settings.library_base_dir.exists();
-        if is_onboarding_complete {
-            model.picture_navigation_view.set_visible(true);
-            model.onboard_view.set_visible(false);
-            sender.input(AppMsg::OnboardDone(
+        {
+            let settings = settings_state.read();
+            apply_onboarding_gate(
+                &model,
+                &sender,
+                settings.is_onboarding_complete && settings.library_base_dir.exists(),
                 settings.library_base_dir.sandbox_path.clone(),
-            ));
-        } else {
-            model.picture_navigation_view.set_visible(false);
-            model.onboard_view.set_visible(true);
+            );
         }
 
         AsyncComponentParts { model, widgets }
@@ -1018,43 +892,10 @@ impl SimpleAsyncComponent for App {
                     .and_then(|x| ViewName::from_str(x.as_str()).ok())
                     .unwrap_or(ViewName::Nothing);
 
-                // Set special library header, otherwise set standard label header
-                if child_name == ViewName::Library {
-                    let vs = adw::ViewSwitcher::builder()
-                        .stack(self.library.widget())
-                        .policy(adw::ViewSwitcherPolicy::Wide)
-                        .build();
-                    self.header_bar.set_title_widget(Some(&vs));
-                } else if let Some(child) = child {
-                    let page = self.main_stack.page(&child);
-                    let title = page.title().map(|x| x.to_string());
-                    let title = title.map(|text| {
-                        gtk::Label::builder()
-                            .label(text)
-                            .css_classes(["title"])
-                            .build()
-                    });
-                    self.header_bar.set_title_widget(title.as_ref());
-                }
+                self.update_header_title(child.as_ref(), child_name);
 
                 // figure out which view to activate
-                match child_name {
-                    ViewName::Library | ViewName::All | ViewName::Month | ViewName::Year => {
-                        // Note that we'll only won't get All, Month, and Year activations
-                        // here, they are handled in the Library view. However, we must handle
-                        // the enums for completeness.
-                        self.library.emit(LibraryInput::Activate);
-                    }
-                    ViewName::Videos => self.videos_page.emit(AlbumInput::Activate),
-                    ViewName::Selfies => self.selfies_page.emit(AlbumInput::Activate),
-                    ViewName::Animated => self.motion_page.emit(AlbumInput::Activate),
-                    ViewName::Folders => self.folders_album.emit(FoldersAlbumInput::Activate),
-                    ViewName::Folder => self.folder_view_album.emit(AlbumInput::Activate),
-                    ViewName::People => self.people_page.emit(PeopleAlbumInput::Activate),
-                    ViewName::Person => self.person_album.emit(PersonAlbumInput::Activate),
-                    ViewName::Places => self.places_page.emit(PlacesAlbumInput::Activate),
-                    ViewName::Nothing => warn!("Nothing activated... which should not happen"),
-                }
+                self.activate_view(child_name);
             }
             AppMsg::View(visual_id, filter) => {
                 // Send message to show image
@@ -1067,23 +908,13 @@ impl SimpleAsyncComponent for App {
                 self.view_nav.emit(ViewNavInput::Hidden);
             }
             AppMsg::ViewFolder(path) => {
-                self.folder_view_album.emit(AlbumInput::Activate);
-                self.folder_view_album
-                    .emit(AlbumInput::Filter(AlbumFilter::Folder(path)));
-                self.picture_navigation_view.push_by_tag("album");
+                self.show_folder_album(AlbumFilter::Folder(path));
             }
             AppMsg::ViewGeographicArea(cell_index) => {
-                self.folder_view_album.emit(AlbumInput::Activate);
-                self.folder_view_album
-                    .emit(AlbumInput::Filter(AlbumFilter::GeographicArea(cell_index)));
-                self.picture_navigation_view.push_by_tag("album");
+                self.show_folder_album(AlbumFilter::GeographicArea(cell_index));
             }
             AppMsg::ViewPerson(person) => {
-                //info!("picture_ids = {:?}", picture_ids);
-                info!("Viewing person: {}", person.person_id);
-                self.person_album.emit(PersonAlbumInput::Activate);
-                self.person_album.emit(PersonAlbumInput::View(person));
-                self.picture_navigation_view.push_by_tag("person_album");
+                self.show_person_album(person);
             }
             AppMsg::PersonDeleted => {
                 self.picture_navigation_view.pop();
@@ -1093,53 +924,7 @@ impl SimpleAsyncComponent for App {
                 self.people_page.emit(PeopleAlbumInput::Refresh);
             }
             AppMsg::TaskStarted(task_name) => {
-                self.spinner
-                    .set_visible(!self.main_navigation.shows_sidebar());
-                self.banner.set_revealed(true);
-                self.banner
-                    .set_button_label(Some(&fl!("banner-button-stop", "label")));
-
-                match task_name {
-                    TaskName::LoadLibrary | TaskName::Tidy | TaskName::Migrate => {
-                        // Show nothing
-                    }
-                    TaskName::Scan => {
-                        self.banner.set_title(&fl!("banner-scan-library"));
-                    }
-                    TaskName::EnrichPhoto => {
-                        self.banner.set_title(&fl!("banner-metadata-photos"));
-                    }
-                    TaskName::EnrichVideo => {
-                        self.banner.set_title(&fl!("banner-metadata-videos"));
-                    }
-                    TaskName::MotionPhoto => {
-                        self.banner.set_title(&fl!("banner-extract-motion-photos"));
-                    }
-                    TaskName::Thumbnail(ThumbnailType::Photo) => {
-                        self.banner.set_title(&fl!("banner-thumbnails-photos"));
-                    }
-                    TaskName::Thumbnail(ThumbnailType::Video) => {
-                        self.banner.set_title(&fl!("banner-thumbnails-videos"));
-                    }
-                    TaskName::Thumbnail(ThumbnailType::Face) => {
-                        self.banner.set_title(&fl!("banner-face-thumbnails"));
-                    }
-                    TaskName::DetectFaces => {
-                        self.banner.set_title(&fl!("banner-detect-faces-photos"));
-                    }
-                    TaskName::RecognizeFaces => {
-                        self.banner.set_title(&fl!("banner-recognize-faces-photos"));
-                    }
-                    TaskName::CleanPhoto => {
-                        self.banner.set_title(&fl!("banner-clean-photos"));
-                    }
-                    TaskName::CleanVideo => {
-                        self.banner.set_title(&fl!("banner-clean-videos"));
-                    }
-                    TaskName::Transcode => {
-                        self.banner.set_title(&fl!("banner-convert-videos"));
-                    }
-                }
+                self.start_banner(&task_name);
             }
             AppMsg::BootstrapCompleted => {
                 info!("Bootstrap completed.");
@@ -1159,48 +944,18 @@ impl SimpleAsyncComponent for App {
                 self.bootstrap.emit(BootstrapInput::ProcessMotionPhotos);
             }
             AppMsg::StopBackgroundTasks => {
-                info!("Stop all background tasks");
-                self.banner.set_button_label(None);
-                self.banner.set_title(&fl!("banner-stopping"));
-                self.bootstrap.emit(BootstrapInput::Stop);
+                self.stop_background_tasks();
             }
             AppMsg::StoppingBackgroundTasks => {
                 info!("Background tasks are stopping.");
                 self.banner.set_button_label(None);
                 self.banner.set_title(&fl!("banner-stopping"));
             }
-            AppMsg::Adapt(adaptive::Layout::Narrow) => {
-                self.main_navigation.set_collapsed(true);
-                self.main_navigation.set_show_sidebar(false);
-
-                // Notify of a change of layout.
-                *self.adaptive_layout.write() = adaptive::Layout::Narrow;
-            }
-            AppMsg::Adapt(adaptive::Layout::Wide) => {
-                let show = self.main_navigation.shows_sidebar();
-                self.main_navigation.set_collapsed(false);
-                self.main_navigation.set_show_sidebar(show);
-
-                // Notify of a change of layout.
-                *self.adaptive_layout.write() = adaptive::Layout::Wide;
+            AppMsg::Adapt(layout) => {
+                self.adapt_layout(layout);
             }
             AppMsg::OnboardDone(library_base_dir) => {
-                let mut settings = self.settings_state.read().clone();
-                settings.is_onboarding_complete = true;
-                settings.library_base_dir = host_path::host_path(&library_base_dir)
-                    .await
-                    .unwrap_or(FlatpakPathBuf::build(&library_base_dir, &library_base_dir));
-                *self.settings_state.write() = settings.clone();
-
-                self.bootstrap
-                    .emit(BootstrapInput::Configure(settings.library_base_dir.clone()));
-                self.lazy_thumbnail_task
-                    .sender()
-                    .emit(LazyThumbnailTaskInput::Configure(
-                        settings.library_base_dir.clone(),
-                    ));
-                self.picture_navigation_view.set_visible(true);
-                self.onboard_view.set_visible(false);
+                self.complete_onboarding(library_base_dir).await;
             }
         }
     }
@@ -1258,6 +1013,171 @@ impl App {
         )?;
         Ok(())
     }
+
+    /// Shows the folder album filtered to `filter` and navigates to it.
+    fn show_folder_album(&self, filter: AlbumFilter) {
+        self.folder_view_album.emit(AlbumInput::Activate);
+        self.folder_view_album.emit(AlbumInput::Filter(filter));
+        self.picture_navigation_view.push_by_tag("album");
+    }
+
+    /// Reveals the background-task banner with a stop button and the title
+    /// for the task that just started.
+    fn start_banner(&self, task_name: &TaskName) {
+        self.spinner
+            .set_visible(!self.main_navigation.shows_sidebar());
+        self.banner.set_revealed(true);
+        self.banner
+            .set_button_label(Some(&fl!("banner-button-stop", "label")));
+
+        self.set_banner_title(task_name);
+    }
+
+    /// Sets the banner's stop button and title, then tells the bootstrap
+    /// component to stop all background tasks.
+    fn stop_background_tasks(&self) {
+        info!("Stop all background tasks");
+        self.banner.set_button_label(None);
+        self.banner.set_title(&fl!("banner-stopping"));
+        self.bootstrap.emit(BootstrapInput::Stop);
+    }
+
+    /// Adapts the layout between narrow (collapsed navigation, no sidebar)
+    /// and wide (expanded navigation, sidebar restored).
+    fn adapt_layout(&self, layout: adaptive::Layout) {
+        match layout {
+            adaptive::Layout::Narrow => {
+                self.main_navigation.set_collapsed(true);
+                self.main_navigation.set_show_sidebar(false);
+            }
+            adaptive::Layout::Wide => {
+                let show = self.main_navigation.shows_sidebar();
+                self.main_navigation.set_collapsed(false);
+                self.main_navigation.set_show_sidebar(show);
+            }
+        }
+
+        // Notify of a change of layout.
+        *self.adaptive_layout.write() = layout;
+    }
+
+    /// Marks onboarding complete with the chosen library directory, configures
+    /// the background tasks, and switches to the main view.
+    async fn complete_onboarding(&self, library_base_dir: std::path::PathBuf) {
+        let mut settings = self.settings_state.read().clone();
+        settings.is_onboarding_complete = true;
+        settings.library_base_dir = host_path::host_path(&library_base_dir)
+            .await
+            .unwrap_or(FlatpakPathBuf::build(&library_base_dir, &library_base_dir));
+        *self.settings_state.write() = settings.clone();
+
+        self.bootstrap
+            .emit(BootstrapInput::Configure(settings.library_base_dir.clone()));
+        self.lazy_thumbnail_task
+            .sender()
+            .emit(LazyThumbnailTaskInput::Configure(
+                settings.library_base_dir.clone(),
+            ));
+        self.picture_navigation_view.set_visible(true);
+        self.onboard_view.set_visible(false);
+    }
+
+    /// Shows a person's album and navigates to it.
+    fn show_person_album(&self, person: people::model::Person) {
+        info!("Viewing person: {}", person.person_id);
+        self.person_album.emit(PersonAlbumInput::Activate);
+        self.person_album.emit(PersonAlbumInput::View(person));
+        self.picture_navigation_view.push_by_tag("person_album");
+    }
+
+    /// Sets the header bar's title widget: a wide view switcher on the
+    /// library page, otherwise a label with the stack page's title.
+    fn update_header_title(&self, child: Option<&gtk::Widget>, child_name: ViewName) {
+        if child_name == ViewName::Library {
+            let vs = adw::ViewSwitcher::builder()
+                .stack(self.library.widget())
+                .policy(adw::ViewSwitcherPolicy::Wide)
+                .build();
+            self.header_bar.set_title_widget(Some(&vs));
+        } else if let Some(child) = child {
+            let page = self.main_stack.page(child);
+            let title = page.title().map(|x| x.to_string());
+            let title = title.map(|text| {
+                gtk::Label::builder()
+                    .label(text)
+                    .css_classes(["title"])
+                    .build()
+            });
+            self.header_bar.set_title_widget(title.as_ref());
+        }
+    }
+
+    /// Emits the activation message appropriate for the visible view.
+    fn activate_view(&self, child_name: ViewName) {
+        match child_name {
+            ViewName::Library | ViewName::All | ViewName::Month | ViewName::Year => {
+                // Note that we'll only won't get All, Month, and Year activations
+                // here, they are handled in the Library view. However, we must handle
+                // the enums for completeness.
+                self.library.emit(LibraryInput::Activate);
+            }
+            ViewName::Videos => self.videos_page.emit(AlbumInput::Activate),
+            ViewName::Selfies => self.selfies_page.emit(AlbumInput::Activate),
+            ViewName::Animated => self.motion_page.emit(AlbumInput::Activate),
+            ViewName::Folders => self.folders_album.emit(FoldersAlbumInput::Activate),
+            ViewName::Folder => self.folder_view_album.emit(AlbumInput::Activate),
+            ViewName::People => self.people_page.emit(PeopleAlbumInput::Activate),
+            ViewName::Person => self.person_album.emit(PersonAlbumInput::Activate),
+            ViewName::Places => self.places_page.emit(PlacesAlbumInput::Activate),
+            ViewName::Nothing => warn!("Nothing activated... which should not happen"),
+        }
+    }
+
+    /// Shows the background-task banner with a title describing the task that
+    /// just started. Load, tidy, and migrate run silently.
+    fn set_banner_title(&self, task_name: &TaskName) {
+        match task_name {
+            TaskName::LoadLibrary | TaskName::Tidy | TaskName::Migrate => {
+                // Show nothing
+            }
+            TaskName::Scan => {
+                self.banner.set_title(&fl!("banner-scan-library"));
+            }
+            TaskName::EnrichPhoto => {
+                self.banner.set_title(&fl!("banner-metadata-photos"));
+            }
+            TaskName::EnrichVideo => {
+                self.banner.set_title(&fl!("banner-metadata-videos"));
+            }
+            TaskName::MotionPhoto => {
+                self.banner.set_title(&fl!("banner-extract-motion-photos"));
+            }
+            TaskName::Thumbnail(ThumbnailType::Photo) => {
+                self.banner.set_title(&fl!("banner-thumbnails-photos"));
+            }
+            TaskName::Thumbnail(ThumbnailType::Video) => {
+                self.banner.set_title(&fl!("banner-thumbnails-videos"));
+            }
+            TaskName::Thumbnail(ThumbnailType::Face) => {
+                self.banner.set_title(&fl!("banner-face-thumbnails"));
+            }
+            TaskName::DetectFaces => {
+                self.banner.set_title(&fl!("banner-detect-faces-photos"));
+            }
+            TaskName::RecognizeFaces => {
+                self.banner.set_title(&fl!("banner-recognize-faces-photos"));
+            }
+            TaskName::CleanPhoto => {
+                self.banner.set_title(&fl!("banner-clean-photos"));
+            }
+            TaskName::CleanVideo => {
+                self.banner.set_title(&fl!("banner-clean-videos"));
+            }
+            TaskName::Transcode => {
+                self.banner.set_title(&fl!("banner-convert-videos"));
+            }
+        }
+    }
 }
 
 impl AppWidgets {
@@ -1290,5 +1210,214 @@ impl AppWidgets {
         if is_maximized {
             self.main_window.maximize();
         }
+    }
+}
+
+/// Launches an Album component for a view name and filter, and wires its
+/// state, layout, sort, and thumbnail subscriptions.
+fn init_album_page(
+    startup_ctx: &StartupContext,
+    thumb_ctx: thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+    view_name: ViewName,
+    filter: AlbumFilter,
+) -> Controller<Album> {
+    let page = Album::builder()
+        .launch((
+            startup_ctx.state.clone(),
+            startup_ctx.active_view.clone(),
+            view_name,
+            filter,
+            thumb_ctx,
+        ))
+        .forward(app_input, |msg| match msg {
+            AlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
+            AlbumOutput::ScrollOffset(_) => AppMsg::Ignore,
+        });
+
+    startup_ctx
+        .state
+        .subscribe(page.sender(), |_| AlbumInput::Refresh);
+    startup_ctx
+        .adaptive_layout
+        .subscribe(page.sender(), |layout| AlbumInput::Adapt(*layout));
+    startup_ctx
+        .settings_state
+        .subscribe(page.sender(), |settings| {
+            AlbumInput::Sort(settings.album_sort)
+        });
+    startup_ctx.thumbnail_state.subscribe(page.sender(), |st| {
+        AlbumInput::ThumbnailStateChanged(st.clone())
+    });
+
+    page
+}
+
+/// Launches the people album component and wires its layout subscription.
+fn init_people_page(
+    startup_ctx: &StartupContext,
+    people_repo: &people::Repository,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<PeopleAlbum> {
+    let page = PeopleAlbum::builder()
+        .launch((
+            people_repo.clone(),
+            startup_ctx.active_view.clone(),
+            startup_ctx.settings_state.clone(),
+        ))
+        .forward(app_input, |msg| match msg {
+            PeopleAlbumOutput::Selected(person) => AppMsg::ViewPerson(person),
+            PeopleAlbumOutput::EnableFaceDetection => AppMsg::ScanPicturesForFaces,
+        });
+
+    startup_ctx
+        .adaptive_layout
+        .subscribe(page.sender(), |layout| PeopleAlbumInput::Adapt(*layout));
+
+    page
+}
+
+/// Launches the individual person's album component and wires its state,
+/// layout, sort, and thumbnail subscriptions.
+fn init_person_album(
+    startup_ctx: &StartupContext,
+    people_repo: &people::Repository,
+    thumb_ctx: &thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<PersonAlbum> {
+    let album = PersonAlbum::builder()
+        .launch((
+            startup_ctx.state.clone(),
+            people_repo.clone(),
+            startup_ctx.active_view.clone(),
+            thumb_ctx.clone(),
+        ))
+        .forward(app_input, |msg| match msg {
+            PersonAlbumOutput::Selected(id, filter) => AppMsg::View(id, filter),
+            PersonAlbumOutput::Deleted => AppMsg::PersonDeleted,
+            PersonAlbumOutput::Renamed => AppMsg::PersonRenamed,
+        });
+
+    startup_ctx
+        .state
+        .subscribe(album.sender(), |_| PersonAlbumInput::Refresh);
+    startup_ctx
+        .adaptive_layout
+        .subscribe(album.sender(), |layout| PersonAlbumInput::Adapt(*layout));
+    startup_ctx
+        .settings_state
+        .subscribe(album.sender(), |settings| {
+            PersonAlbumInput::Sort(settings.album_sort)
+        });
+    startup_ctx.thumbnail_state.subscribe(album.sender(), |st| {
+        PersonAlbumInput::ThumbnailStateChanged(st.clone())
+    });
+
+    album
+}
+
+/// Launches the places album component and wires its state, layout, and
+/// thumbnail subscriptions.
+fn init_places_page(
+    startup_ctx: &StartupContext,
+    thumb_ctx: &thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<PlacesAlbum> {
+    let page = PlacesAlbum::builder()
+        .launch((
+            startup_ctx.state.clone(),
+            startup_ctx.active_view.clone(),
+            thumb_ctx.clone(),
+        ))
+        .forward(app_input, |msg| match msg {
+            PlacesAlbumOutput::View(visual_id) => {
+                AppMsg::View(visual_id.clone(), AlbumFilter::One(visual_id))
+            }
+            PlacesAlbumOutput::GeographicArea(cell_index) => AppMsg::ViewGeographicArea(cell_index),
+        });
+
+    startup_ctx
+        .state
+        .subscribe(page.sender(), |_| PlacesAlbumInput::Refresh);
+    startup_ctx.thumbnail_state.subscribe(page.sender(), |st| {
+        PlacesAlbumInput::ThumbnailStateChanged(st.clone())
+    });
+    startup_ctx
+        .adaptive_layout
+        .subscribe(page.sender(), |layout| PlacesAlbumInput::Adapt(*layout));
+
+    page
+}
+
+/// Launches the folders album component and wires its state, layout, and
+/// thumbnail subscriptions.
+fn init_folders_album(
+    startup_ctx: &StartupContext,
+    thumb_ctx: &thumbnail_grid::ThumbnailContext,
+    app_input: &relm4::Sender<AppMsg>,
+) -> Controller<FoldersAlbum> {
+    let album = FoldersAlbum::builder()
+        .launch((
+            startup_ctx.state.clone(),
+            startup_ctx.active_view.clone(),
+            thumb_ctx.clone(),
+        ))
+        .forward(app_input, |msg| match msg {
+            FoldersAlbumOutput::FolderSelected(path) => AppMsg::ViewFolder(path),
+        });
+
+    startup_ctx
+        .state
+        .subscribe(album.sender(), |_| FoldersAlbumInput::Refresh);
+    startup_ctx.thumbnail_state.subscribe(album.sender(), |st| {
+        FoldersAlbumInput::ThumbnailStateChanged(st.clone())
+    });
+    startup_ctx
+        .adaptive_layout
+        .subscribe(album.sender(), |layout| FoldersAlbumInput::Adapt(*layout));
+
+    album
+}
+
+/// Registers the window-level actions (About and Preferences dialogs).
+fn register_window_actions(model: &App, widgets: &AppWidgets) {
+    let mut actions = RelmActionGroup::<WindowActionGroup>::new();
+
+    let about_action = {
+        let sender = model.about_dialog.sender().clone();
+        RelmAction::<AboutAction>::new_stateless(move |_| {
+            sender.send(()).unwrap();
+        })
+    };
+
+    let preferences_action = {
+        let sender = model.preferences_dialog.sender().clone();
+        RelmAction::<PreferencesAction>::new_stateless(move |_| {
+            sender.send(PreferencesInput::Present).unwrap();
+        })
+    };
+
+    actions.add_action(about_action);
+    actions.add_action(preferences_action);
+
+    actions.register_for_widget(&widgets.main_window);
+}
+
+/// Shows either the main picture view or the onboarding view, depending on
+/// whether onboarding is complete and the library directory exists. Fires
+/// the completion message when skipping onboarding.
+fn apply_onboarding_gate(
+    model: &App,
+    sender: &AsyncComponentSender<App>,
+    is_onboarding_complete: bool,
+    library_base_dir: std::path::PathBuf,
+) {
+    if is_onboarding_complete {
+        model.picture_navigation_view.set_visible(true);
+        model.onboard_view.set_visible(false);
+        sender.input(AppMsg::OnboardDone(library_base_dir));
+    } else {
+        model.picture_navigation_view.set_visible(false);
+        model.onboard_view.set_visible(true);
     }
 }
