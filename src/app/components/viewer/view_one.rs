@@ -360,7 +360,8 @@ impl SimpleAsyncComponent for ViewOne {
                 if visual.is_photo_only() {
                     self.load_photo(&visual).await;
                 } else {
-                    self.load_video(&visual, &sender).await;
+                    // Not async: video wiring is synchronous gtk calls.
+                    self.load_video(&visual, &sender);
                 }
             }
             ViewOneInput::View => {
@@ -631,7 +632,10 @@ impl ViewOne {
 
     /// Sets up a video or motion photo. If transcoding is required, sets state
     /// to `Viewing::Transcode` and skips playback wiring.
-    async fn load_video(&mut self, visual: &Visual, sender: &AsyncComponentSender<Self>) {
+    ///
+    /// Synchronous (unlike `load_photo`): media-file setup and playback wiring
+    /// are plain gtk calls with no awaiting.
+    fn load_video(&mut self, visual: &Visual, sender: &AsyncComponentSender<Self>) {
         let is_transcoded = visual
             .video_transcoded_path
             .as_ref()
