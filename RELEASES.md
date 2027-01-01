@@ -4,26 +4,36 @@ SPDX-FileCopyrightText: © 2024 David Bliss
 SPDX-License-Identifier: GFDL-1.3-or-later
 -->
 
-# Releasing And Versioning
+# Releasing new versions of Fotema
 
 ## Linux Distributions
 
-The only supported Linux distribution is Flatpak and the only supported version of Fotema is the one [published to Flathub](https://flathub.org/apps/app.fotema.Fotema).
+The only supported Linux distribution is Flatpak.
+The only supported version of Fotema is the one [published to Flathub](https://flathub.org/apps/app.fotema.Fotema).
 
-## Versioning
+## Preparing a release in this repository
 
-Naming format should be `v[major].[minor].[patch]`, such as `v1.15.0`.
+The process is:
 
-## Releasing
+1. Select a new version number. Fotema uses semantic versioning. with `[major].[minor].[patch]`, like `1.15.0`.
+2. Update version number in `meson.build`.
+3. Add `release` entry under `releases`.
+    - Use current date, not a future assumed release date.
+    - Only list user-visible changes, such as UI changes and behavioural bug fixes.
+    - Credit contributors unless they have asked not to be credited.
+4. Commit, push, create PR.
 
-To cut a new release to be published to Flathub perform the following steps:
+### Creating the version tag
 
-Create a new release tag for the Git repository. Example:
+After PR is merged to `main`, create a version tag.
+Tag format is `v[major].[minor].[patch]`, such as `v1.15.0`.
 
-```shell
+```bash
 git tag -a -m "Release with new feature" v1.15.0
 git push origin v1.15.0
 ```
+
+## Preparing a release in the app.fotema.Fotema Flathub repository
 
 To publish to Flathub the Flatpak manifest for Fotema must be updated to reference the new release. In the Flathub owned repository [app.fotema.Fotema](https://github.com/flathub/app.fotema.Fotema) edit the [app.fotema.Fotema.json](https://github.com/flathub/app.fotema.Fotema/blob/master/app.fotema.Fotema.json) manifest file to add the release tag and the Git commit hash for the tag. Example:
 
