@@ -199,7 +199,7 @@ impl FaceExtractor {
                 // The bounding box is pretty tight, so make it a bit bigger.
                 // Also, make the box a square.
                 let (centre_x, centre_y) = Self::centre(&f);
-                let (x, y, longest) = Self::square_bounds(
+                let (x, y, side) = Self::square_bounds(
                     &f,
                     (original_image.width(), original_image.height()),
                     (centre_x, centre_y),
@@ -209,7 +209,7 @@ impl FaceExtractor {
                     &original_image,
                     x as u32,
                     y as u32,
-                    longest as u32,
+                    side as u32,
                     64,
                     crate::thumbnailify::resize::FILTER_NORMAL,
                 ) {
@@ -279,46 +279,51 @@ impl FaceExtractor {
         (width, height): (u32, u32),
         (centre_x, centre_y): (f32, f32),
     ) -> (f32, f32, f32) {
-        let longest: f32 = if f.rect.width < f.rect.height {
+        // The detector's bounding box is not necessarily square, so take the
+        // shorter side as the square's size. Growing the shorter side until it
+        // exceeds the longer one guarantees the square contains the whole box.
+        let side: f32 = if f.rect.width < f.rect.height {
             f.rect.width
         } else {
             f.rect.height
         };
 
-        let mut longest = longest * 1.6;
-        let mut half_longest = longest / 2.0;
+        // Size of the square's side: 1.6x the box's shorter side, then shrunk
+        // as needed below to fit inside the image.
+        let mut side_len = side * 1.6;
+        let mut half_side = side_len / 2.0;
 
         // Normalize thumbnail to be a square.
-        if (width as f32) < centre_x + half_longest {
-            half_longest = width as f32 - centre_x;
-            longest = half_longest * 2.0;
+        if (width as f32) < centre_x + half_side {
+            half_side = width as f32 - centre_x;
+            side_len = half_side * 2.0;
         }
-        if (height as f32) < centre_y + half_longest {
-            half_longest = height as f32 - centre_y;
-            longest = half_longest * 2.0;
-        }
-
-        if centre_x < half_longest {
-            half_longest = centre_x;
-            longest = half_longest * 2.0;
+        if (height as f32) < centre_y + half_side {
+            half_side = height as f32 - centre_y;
+            side_len = half_side * 2.0;
         }
 
-        if centre_y < half_longest {
-            half_longest = centre_y;
-            longest = half_longest * 2.0;
+        if centre_x < half_side {
+            half_side = centre_x;
+            side_len = half_side * 2.0;
+        }
+
+        if centre_y < half_side {
+            half_side = centre_y;
+            side_len = half_side * 2.0;
         }
 
         // Don't panic when x or y would be < zero
-        let mut x = centre_x - half_longest;
+        let mut x = centre_x - half_side;
         if x < 0.0 {
             x = 0.0;
         }
-        let mut y = centre_y - half_longest;
+        let mut y = centre_y - half_side;
         if y < 0.0 {
             y = 0.0;
         }
 
-        (x, y, longest)
+        (x, y, side_len)
     }
 
     /// Computes the centre of a face.
@@ -410,8 +415,8 @@ mod tests {
             },
         );
         // Centre of rect: (120, 130).
-        let (x, y, longest) = FaceExtractor::square_bounds(&f, (1000, 1000), (120., 130.));
-        assert!((longest - 32.).abs() < 1e-6);
+        let (x, y, side_len) = FaceExtractor::square_bounds(&f, (1000, 1000), (120., 130.));
+        assert!((side_len - 32.).abs() < 1e-6);
         assert!((x - (120. - 16.)).abs() < 1e-6);
         assert!((y - (130. - 16.)).abs() < 1e-6);
     }
@@ -428,10 +433,10 @@ mod tests {
                 height: 20.,
             },
         );
-        // Centre of rect: (12, 110); longest side 20*1.6 = 32, half = 16.
-        // centre_x (12) < half_longest (16), so half becomes 12, longest 24.
-        let (x, y, longest) = FaceExtractor::square_bounds(&f, (1000, 1000), (12., 110.));
-        assert!((longest - 24.).abs() < 1e-6);
+        // Centre of rect: (12, 110); side 20*1.6 = 32, half = 16.
+        // centre_x (12) < half_side (16), so half becomes 12, side 24.
+        let (x, y, side_len) = FaceExtractor::square_bounds(&f, (1000, 1000), (12., 110.));
+        assert!((side_len - 24.).abs() < 1e-6);
         assert!((x - 0.).abs() < 1e-6);
         assert!((y - (110. - 12.)).abs() < 1e-6);
     }
@@ -448,17 +453,17 @@ mod tests {
                 height: 20.,
             },
         );
-        // Centre of rect: (998, 110); half_longest 16 would overflow width 1000
-        // (998 + 16 > 1000), so half becomes 2, longest 4.
-        let (x, y, longest) = FaceExtractor::square_bounds(&f, (1000, 1000), (998., 110.));
-        assert!((longest - 4.).abs() < 1e-6);
+        // Centre of rect: (998, 110); half_side 16 would overflow width 1000
+        // (998 + 16 > 1000), so half becomes 2, side 4.
+        let (x, y, side_len) = FaceExtractor::square_bounds(&f, (1000, 1000), (998., 110.));
+        assert!((side_len - 4.).abs() < 1e-6);
         assert!((x - (998. - 2.)).abs() < 1e-6);
         assert!((y - (110. - 2.)).abs() < 1e-6);
     }
 
     #[test]
     fn square_bounds_clamps_to_top_and_bottom_edges() {
-        // Same behaviour vertically: top edge via centre_y < half_longest,
+        // Same behaviour vertically: top edge via centre_y < half_side,
         // bottom edge via height overflow.
         let f = rust_face(
             None,
@@ -469,14 +474,14 @@ mod tests {
                 height: 20.,
             },
         );
-        // Top clamp: centre_y (12) < 16, so half 12, longest 24.
-        let (_, y, longest) = FaceExtractor::square_bounds(&f, (1000, 1000), (510., 12.));
-        assert!((longest - 24.).abs() < 1e-6);
+        // Top clamp: centre_y (12) < 16, so half 12, side 24.
+        let (_, y, side_len) = FaceExtractor::square_bounds(&f, (1000, 1000), (510., 12.));
+        assert!((side_len - 24.).abs() < 1e-6);
         assert!((y - 0.).abs() < 1e-6);
 
-        // Bottom clamp: centre_y (998) + 16 > 1000, so half 2, longest 4.
-        let (_, y, longest) = FaceExtractor::square_bounds(&f, (1000, 1000), (510., 998.));
-        assert!((longest - 4.).abs() < 1e-6);
+        // Bottom clamp: centre_y (998) + 16 > 1000, so half 2, side 4.
+        let (_, y, side_len) = FaceExtractor::square_bounds(&f, (1000, 1000), (510., 998.));
+        assert!((side_len - 4.).abs() < 1e-6);
         assert!((y - (998. - 2.)).abs() < 1e-6);
     }
 }
