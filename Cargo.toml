@@ -57,6 +57,7 @@ return_self_not_must_use = "warn"
 struct_excessive_bools = "warn"
 trivially_copy_pass_by_ref = "warn"
 wildcard_imports = "warn"
+must_use_candidate = "warn"
 
 [lints]
 workspace = true

@@ -61,22 +61,27 @@ impl Face {
             .map(|x| (x[index].0, x[index].1))
     }
 
+    #[must_use]
     pub fn right_eye(&self) -> Option<(f32, f32)> {
         self.landmark(0)
     }
 
+    #[must_use]
     pub fn left_eye(&self) -> Option<(f32, f32)> {
         self.landmark(1)
     }
 
+    #[must_use]
     pub fn nose(&self) -> Option<(f32, f32)> {
         self.landmark(2)
     }
 
+    #[must_use]
     pub fn right_mouth_corner(&self) -> Option<(f32, f32)> {
         self.landmark(3)
     }
 
+    #[must_use]
     pub fn left_mouth_corner(&self) -> Option<(f32, f32)> {
         self.landmark(4)
     }

@@ -20,6 +20,7 @@ impl ThumbnailSize {
     /// - Small: 64 pixels
     /// - Normal: 128 pixels
     /// - Large: 256 pixels
+    #[must_use]
     pub fn to_dimension(&self) -> u32 {
         match self {
             ThumbnailSize::Small => 64,

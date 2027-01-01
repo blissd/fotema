@@ -18,6 +18,7 @@ const VIDEO_SUFFIXES: &[&str] = &[
     "ogm", "mxf", "dv", "rm", "rmvb", "mod", "tod",
 ];
 
+#[must_use]
 pub fn is_supported_picture(path: &Path) -> bool {
     let Some(path_ext) = path.extension() else {
         return false;
@@ -32,6 +33,7 @@ pub fn is_supported_picture(path: &Path) -> bool {
     false
 }
 
+#[must_use]
 pub fn is_supported_video(path: &Path) -> bool {
     let Some(path_ext) = path.extension() else {
         return false;

@@ -39,25 +39,30 @@ pub struct Thumbnailer {
 }
 
 impl Thumbnailer {
+    #[must_use]
     pub fn build(thumbnails_path: &Path) -> Thumbnailer {
         Thumbnailer {
             thumbnails_path: thumbnails_path.into(),
         }
     }
 
+    #[must_use]
     pub fn is_failed(&self, host_path: &Path) -> bool {
         file::is_failed(&self.thumbnails_path, host_path)
     }
 
+    #[must_use]
     pub fn get_thumbnail_hash_output(&self, hash: &str, size: ThumbnailSize) -> PathBuf {
         file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size)
     }
 
     /// The thumbnail filename hash for a source file: MD5 of its file URI.
+    #[must_use]
     pub fn thumbnail_hash(&self, host_path: &Path) -> String {
         compute_hash_for_path(host_path)
     }
 
+    #[must_use]
     pub fn get_thumbnail_path(&self, host_path: &Path, size: ThumbnailSize) -> PathBuf {
         file::get_thumbnail_path(&self.thumbnails_path, host_path, size)
     }
@@ -77,6 +82,7 @@ impl Thumbnailer {
     // (x-large, xx-large) and the ThumbnailSize variants, so the
     // similarity is domain vocabulary rather than a typo risk.
     #[allow(clippy::similar_names)]
+    #[must_use]
     pub fn nearest_thumbnail(&self, hash: &str, size: ThumbnailSize) -> Option<PathBuf> {
         let preferred = file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size);
 
@@ -116,6 +122,7 @@ impl Thumbnailer {
     /// fallback to larger or smaller sizes, so it is the right predicate for
     /// deciding whether to *generate* a thumbnail: a merely-displayable
     /// smaller file must not suppress generation of the size the view needs.
+    #[must_use]
     pub fn has_thumbnail(&self, hash: &str, size: ThumbnailSize) -> bool {
         file::get_thumbnail_hash_output(&self.thumbnails_path, hash, size).exists()
     }

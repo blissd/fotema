@@ -60,6 +60,7 @@ fn registry() -> &'static parking_lot::Mutex<HashMap<VisualId, Entry>> {
 /// [`mark_failed`]; a reservation left `Pending` forever would both leak
 /// memory and block regeneration if the thumbnail is later evicted from
 /// the cache.
+#[must_use]
 pub fn reserve(visual_id: &VisualId) -> bool {
     let mut reg = registry().lock();
     match reg.get(visual_id) {

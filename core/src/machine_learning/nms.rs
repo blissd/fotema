@@ -32,6 +32,7 @@ impl Nms {
     ///
     /// This method is lifted from the rust-faces project and modified to add turn
     /// the face into a tuple that carries a model name.
+    #[must_use]
     pub fn suppress_non_maxima(&self, mut faces: Vec<(Face, String)>) -> Vec<(Face, String)> {
         faces.sort_by(|a, b| a.0.confidence.partial_cmp(&b.0.confidence).unwrap());
 

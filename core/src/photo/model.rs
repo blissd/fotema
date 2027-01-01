@@ -15,11 +15,13 @@ use strum::{AsRefStr, EnumIter};
 pub struct PictureId(i64);
 
 impl PictureId {
+    #[must_use]
     pub fn new(id: i64) -> Self {
         Self(id)
     }
 
     /// FIXME replace this with a To/From SQL implementation.
+    #[must_use]
     pub fn id(&self) -> i64 {
         self.0
     }
@@ -48,14 +50,17 @@ pub struct Picture {
 }
 
 impl Picture {
+    #[must_use]
     pub fn thumbnail_hash(&self) -> String {
         self.path.thumbnail_hash()
     }
 
+    #[must_use]
     pub fn host_path(&self) -> &PathBuf {
         &self.path.host_path
     }
 
+    #[must_use]
     pub fn sandbox_path(&self) -> &PathBuf {
         &self.path.sandbox_path
     }
@@ -111,6 +116,7 @@ pub enum Orientation {
 }
 
 impl Orientation {
+    #[must_use]
     pub fn from_degrees(degrees: i32) -> Self {
         match degrees {
             0 => Orientation::North,
@@ -164,6 +170,7 @@ pub struct Metadata {
 }
 
 impl Metadata {
+    #[must_use]
     pub fn is_selfie(&self) -> bool {
         self.lens_model
             .as_ref()

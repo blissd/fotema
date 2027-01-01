@@ -23,6 +23,7 @@ pub struct Migrate {
 }
 
 impl Migrate {
+    #[must_use]
     pub fn build(
         repo: Repository,
         data_dir_base_path: &Path,
@@ -35,6 +36,10 @@ impl Migrate {
         }
     }
 
+    // `Result` is already `#[must_use]`, so annotating this would trigger
+    // clippy::double_must_use; allow the lint here per the family-of-fallible-
+    // constructors convention.
+    #[allow(clippy::must_use_candidate)]
     pub fn migrate(&mut self) -> Result<()> {
         // Delete face scans for pictures that do _not_ have a confirmed face.
         // This will cause Fotema to re-scan all the previously scanned pictures, except those

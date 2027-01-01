@@ -17,6 +17,7 @@ pub struct Transcoder {
 }
 
 impl Transcoder {
+    #[must_use]
     pub fn new(base_path: &Path) -> Self {
         let base_path = PathBuf::from(base_path).join("video_transcodes");
         let _ = std::fs::create_dir_all(&base_path);
@@ -24,6 +25,10 @@ impl Transcoder {
     }
 
     /// Transcodes the video at 'path' and returns a path to the transcoded video.
+    // `Result` is already `#[must_use]`, so annotating this would trigger
+    // clippy::double_must_use; allow the lint here per the family-of-fallible-
+    // constructors convention.
+    #[allow(clippy::must_use_candidate)]
     pub fn transcode(&self, video_id: VideoId, video_path: &Path) -> Result<PathBuf> {
         let transcoded_path = {
             // Create a directory per 1000 videos

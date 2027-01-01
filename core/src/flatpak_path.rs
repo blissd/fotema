@@ -31,14 +31,17 @@ impl FlatpakPathBuf {
         }
     }
 
+    #[must_use]
     pub fn thumbnail_hash(&self) -> String {
         thumbnailify::compute_hash_for_path(&self.host_path)
     }
 
+    #[must_use]
     pub fn thumbnail_path(&self, thumbnails_base_dir: &Path, size: ThumbnailSize) -> PathBuf {
         thumbnailify::get_thumbnail_path(thumbnails_base_dir, &self.host_path, size)
     }
 
+    #[must_use]
     pub fn exists(&self) -> bool {
         self.sandbox_path.exists()
     }
