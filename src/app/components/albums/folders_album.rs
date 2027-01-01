@@ -8,13 +8,14 @@ use fotema_core::thumbnailify::Thumbnailer;
 
 use itertools::Itertools;
 
-use relm4::binding::{I32Binding, U64Binding};
+use relm4::RelmObjectExt;
+use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::prelude::AdjustmentExt;
 use relm4::gtk::prelude::ScrollableExt;
 use relm4::gtk::prelude::WidgetExt;
+use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
-use relm4::*;
 
 use std::path;
 use std::path::Path;

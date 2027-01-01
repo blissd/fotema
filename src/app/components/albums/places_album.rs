@@ -6,11 +6,14 @@ use fotema_core;
 
 use itertools::Itertools;
 
+use relm4::RelmObjectExt;
+use relm4::RelmWidgetExt;
+use relm4::adw;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::prelude::FrameExt;
 use relm4::gtk::prelude::WidgetExt;
-use relm4::*;
+use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
 
 use tracing::{debug, error, info};
 

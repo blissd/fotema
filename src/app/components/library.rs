@@ -5,7 +5,9 @@
 use fotema_core::{VisualId, YearMonth};
 
 use relm4::adw;
-use relm4::*;
+use relm4::prelude::{
+    Component, ComponentController, ComponentParts, ComponentSender, Controller, SimpleComponent,
+};
 use std::str::FromStr;
 use std::sync::Arc;
 use strum::AsRefStr;

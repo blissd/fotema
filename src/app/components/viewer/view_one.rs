@@ -14,7 +14,7 @@ use relm4::gtk;
 use relm4::gtk::gio;
 use relm4::gtk::prelude::*;
 use relm4::prelude::*;
-use relm4::*;
+use relm4::shared_state::Reducer;
 use strum::IntoEnumIterator;
 
 use crate::app::components::progress_monitor::ProgressMonitor;

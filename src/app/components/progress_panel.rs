@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use relm4::RelmWidgetExt;
 use relm4::gtk;
 use relm4::gtk::prelude::WidgetExt;
+use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
 use relm4::shared_state::Reducer;
-use relm4::*;
 
 use std::sync::Arc;
 
