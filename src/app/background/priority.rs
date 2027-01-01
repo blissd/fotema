@@ -79,6 +79,7 @@ pub fn configure_rayon_pool() {
 }
 
 /// Current nice value of the calling thread.
+#[cfg(test)]
 fn current_nice() -> i32 {
     // SAFETY: getpriority is a plain syscall wrapper; PRIO_PROCESS with
     // who 0 targets the calling thread (its tid) on Linux. It never fails
