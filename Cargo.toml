@@ -63,6 +63,12 @@ must_use_candidate = "warn"
 # declare their hook methods as async regardless of whether the impl awaits,
 # so unused_async_trait_impl can never be satisfied here.
 unused_async_trait_impl = { level = "allow", priority = -1 }
+# Internal application code: Fotema is not a published library crate, so
+# rustdoc-consumer-facing # Errors / # Panics sections on every public item
+# add boilerplate without reaching an audience. Revisit if fotema_core is
+# ever split out for publication.
+missing_errors_doc = { level = "allow", priority = -1 }
+missing_panics_doc = { level = "allow", priority = -1 }
 
 [lints]
 workspace = true
