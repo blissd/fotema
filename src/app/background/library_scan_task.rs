@@ -48,7 +48,7 @@ impl Worker for LibraryScanTask {
                     error!("Failed scan with: {}", e);
                 }
             }
-        };
+        }
     }
 }
 

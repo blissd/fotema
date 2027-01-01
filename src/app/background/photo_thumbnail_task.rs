@@ -195,6 +195,6 @@ impl Worker for PhotoThumbnailTask {
                     }
                 });
             }
-        };
+        }
     }
 }

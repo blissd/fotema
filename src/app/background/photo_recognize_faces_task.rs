@@ -176,6 +176,6 @@ impl Worker for PhotoRecognizeFacesTask {
                     }
                 });
             }
-        };
+        }
     }
 }

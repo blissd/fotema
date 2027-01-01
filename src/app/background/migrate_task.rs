@@ -64,6 +64,6 @@ impl Worker for MigrateTask {
 
                 self.migrate(&sender);
             }
-        };
+        }
     }
 }

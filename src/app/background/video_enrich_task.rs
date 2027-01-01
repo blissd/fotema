@@ -125,6 +125,6 @@ impl Worker for VideoEnrichTask {
                     }
                 });
             }
-        };
+        }
     }
 }

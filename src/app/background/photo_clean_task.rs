@@ -114,6 +114,6 @@ impl Worker for PhotoCleanTask {
                     error!("Failed to clean photos: {}", e);
                 }
             }
-        };
+        }
     }
 }

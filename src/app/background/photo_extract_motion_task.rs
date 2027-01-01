@@ -165,6 +165,6 @@ impl Worker for PhotoExtractMotionTask {
                     }
                 });
             }
-        };
+        }
     }
 }

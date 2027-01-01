@@ -188,6 +188,6 @@ impl Worker for VideoThumbnailTask {
                     }
                 });
             }
-        };
+        }
     }
 }

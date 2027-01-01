@@ -168,6 +168,6 @@ impl Worker for PersonThumbnailTask {
                     }
                 });
             }
-        };
+        }
     }
 }

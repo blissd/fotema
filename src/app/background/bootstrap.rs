@@ -263,7 +263,7 @@ impl Controllers {
             other => {
                 warn!("Ignoring {:?}! Please check this isn't a bug!", other);
             }
-        };
+        }
     }
 
     fn add_task_library_scan(&mut self) {
@@ -342,7 +342,7 @@ impl Controllers {
                     sender.emit(PhotoDetectFacesTaskInput::DetectForAllPictures);
                 }));
             }
-        };
+        }
     }
 
     fn add_task_photo_recognize_faces(&mut self) {
@@ -355,7 +355,7 @@ impl Controllers {
                     sender.emit(PhotoRecognizeFacesTaskInput::Start);
                 }));
             }
-        };
+        }
     }
 
     fn add_task_person_thumbnails(&mut self) {
@@ -368,7 +368,7 @@ impl Controllers {
                     sender.emit(PersonThumbnailTaskInput::Start);
                 }));
             }
-        };
+        }
     }
 
     fn add_task_video_transcode(&mut self) {
@@ -850,6 +850,6 @@ impl Worker for Bootstrap {
             _ => {
                 info!("Ignore {:?} because bootstrap is unconfigured.", msg);
             }
-        };
+        }
     }
 }

@@ -135,6 +135,6 @@ impl Worker for VideoTranscodeTask {
                     error!("Failed to transcode photo: {}", e);
                 }
             }
-        };
+        }
     }
 }

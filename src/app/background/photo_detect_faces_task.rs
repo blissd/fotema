@@ -262,6 +262,6 @@ impl Worker for PhotoDetectFacesTask {
                     }
                 });
             }
-        };
+        }
     }
 }
