@@ -118,6 +118,18 @@
   </screenshots>
 
   <releases>
+    <release version="2.6.0" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Thumbnails are generated lazily as you scroll, making startup and browsing much faster.</li>
+          <li>Faster, higher quality image resizing.</li>
+          <li>Recognise more video container types (by beneedict).</li>
+          <li>New preference to remove missing photos or videos from the database at startup (by Ryan Zeigler).</li>
+          <li>Fix: bound the face detector pool.</li>
+          <li>Fix: harden thumbnail state registry and atomic file writes.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.5.2" date="2026-10-18">
       <description>
         <ul>
