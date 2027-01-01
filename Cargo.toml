@@ -57,6 +57,7 @@ return_self_not_must_use = "warn"
 struct_excessive_bools = "warn"
 trivially_copy_pass_by_ref = "warn"
 wildcard_imports = "warn"
+too_many_lines = "warn"
 must_use_candidate = "warn"
 # relm4's AsyncComponent/SimpleAsyncComponent and deadpool's managed::Manager
 # declare their hook methods as async regardless of whether the impl awaits,
