@@ -114,6 +114,6 @@ impl Worker for VideoCleanTask {
                     error!("Failed to clean videos: {}", e);
                 }
             }
-        };
+        }
     }
 }

@@ -46,7 +46,7 @@ impl Worker for LoadLibraryTask {
 
                 let _ = sender.output(LoadLibraryTaskOutput::Done);
             }
-        };
+        }
     }
 }
 

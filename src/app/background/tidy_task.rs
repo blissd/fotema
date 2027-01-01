@@ -87,6 +87,6 @@ impl Worker for TidyTask {
                     error!("Failed to tidy: {}", e);
                 }
             }
-        };
+        }
     }
 }

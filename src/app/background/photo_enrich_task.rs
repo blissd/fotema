@@ -128,6 +128,6 @@ impl Worker for PhotoEnrichTask {
                     }
                 });
             }
-        };
+        }
     }
 }

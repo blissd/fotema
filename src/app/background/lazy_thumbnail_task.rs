@@ -388,7 +388,7 @@ impl Worker for LazyThumbnailTask {
 
                 self.drain();
             }
-        };
+        }
     }
 }
 
