@@ -466,6 +466,9 @@ impl SimpleAsyncComponent for ViewNav {
                     return;
                 };
 
+                // Carousel position is a continuous scroll offset in f64; the
+                // comparison below only needs the page it currently rests on.
+                #[allow(clippy::cast_possible_truncation)]
                 let carousel_position_before = self.carousel.position() as i32;
 
                 // Carousel will be either one, two, or three pages depending
@@ -482,6 +485,9 @@ impl SimpleAsyncComponent for ViewNav {
                     self.carousel.append(self.carousel_pages[1].widget());
                     self.carousel_pages[1].emit(ViewOneInput::Load(self.album[1].clone()));
 
+                    // `index` points into the album, which is always small;
+                    // nth_page takes a u32 page number.
+                    #[allow(clippy::cast_possible_truncation)]
                     self.carousel
                         .scroll_to(&self.carousel.nth_page(index as u32), false);
                 } else if self.album.len() >= 3 {
@@ -691,6 +697,9 @@ impl SimpleAsyncComponent for ViewNav {
             ViewNavInput::GoRight => {
                 let album_len = self.album.len();
                 if self.album_index.is_some_and(|index| index < album_len - 1) {
+                    // Position is a page-aligned scroll offset, always a small
+                    // non-negative value by the time it's read.
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                     let position = self.carousel.position() as u32 + 1;
                     if position < self.carousel.n_pages() {
                         // WARN when scrolling right the animation should be disabled to hide
@@ -756,6 +765,10 @@ impl SimpleAsyncComponent for ViewNav {
                 self.album.clear();
             }
             ViewNavInput::SheetHeight(height) => {
+                // Sheet height arrives in f64 pixels; the bottom margin takes
+                // whole pixels, and the 0.60 factor keeps the quotient well
+                // inside i32's range.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
                 let shift = (height as f32 * 0.60) as i32;
                 self.bottom_margin.set_value(shift);
             }

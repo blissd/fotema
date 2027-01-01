@@ -141,15 +141,22 @@ impl Ranking {
     /// normalized against `priority_ceiling` (the newest sequence number
     /// seen), so the term stays a tiebreaker rather than dominating.
     fn evaluate(&self, center: f64, priority_ceiling: ThumbnailPriority) -> f64 {
+        // usize and ThumbnailPriority (u64) widen to f64 exactly below 2^53;
+        // grid lengths and sequence numbers are nowhere near that.
+        #[allow(clippy::cast_precision_loss)]
         let span = self.len.max(1) as f64;
         // Newer requests get a small discount; normalized against the ceiling
         // so the term stays a tiebreaker rather than dominating.
         let recency_discount = if priority_ceiling == 0 {
             0.0
         } else {
-            self.priority as f64 / priority_ceiling as f64
+            #[allow(clippy::cast_precision_loss)]
+            let discount = self.priority as f64 / priority_ceiling as f64;
+            discount
         };
-        (self.index as f64 - center).abs() / span - RECENCY_EPSILON * recency_discount
+        #[allow(clippy::cast_precision_loss)]
+        let offset = self.index as f64;
+        (offset - center).abs() / span - RECENCY_EPSILON * recency_discount
     }
 }
 

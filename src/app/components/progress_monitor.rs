@@ -51,7 +51,11 @@ impl ProgressMonitor {
         if self.end_count == 0 {
             0.0
         } else {
-            self.current_count as f64 / self.end_count as f64
+            // usize to f64 widening is exact below 2^53, far past any library
+            // size; the quotient only feeds a progress bar.
+            #[allow(clippy::cast_precision_loss)]
+            let fraction = self.current_count as f64 / self.end_count as f64;
+            fraction
         }
     }
 

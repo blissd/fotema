@@ -51,9 +51,15 @@ pub fn from_path(path: &Path) -> Result<Metadata> {
     if let Some(stream) = context.streams().best(ffmpeg::media::Type::Video) {
         // Duration in milliseconds; i64↔f64 round-trip loses precision far
         // below a millisecond, which doesn't matter for display purposes.
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-        let duration = stream.duration() as f64 * f64::from(stream.time_base()) * 1000.0;
-        metadata.duration = TimeDelta::try_milliseconds(duration as i64);
+        // The FFmpeg duration and time base are integer/rational, so the
+        // intermediate f64 is what introduces rounding, not the final
+        // truncation back to i64 whole milliseconds.
+        #[allow(clippy::cast_precision_loss)]
+        let duration_f = stream.duration() as f64;
+        let duration_ms = duration_f * f64::from(stream.time_base()) * 1000.0;
+        #[allow(clippy::cast_possible_truncation)]
+        let duration_whole_ms = duration_ms as i64;
+        metadata.duration = TimeDelta::try_milliseconds(duration_whole_ms);
 
         let stream_metadata = stream.metadata();
 

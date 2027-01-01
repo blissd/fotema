@@ -111,6 +111,9 @@ impl SimpleAsyncComponent for PersonSelect {
                 debug!("activated = {:?}", row);
                 if let Some(index) = people_list2.index_of_child(row) {
                     if index >= 0 {
+                        // index is non-negative just above, so `as usize`
+                        // discards only the sign bit.
+                        #[allow(clippy::cast_sign_loss)]
                         sender.input(PersonSelectInput::AssociateByIndex(index as usize));
                     } else {
                         error!("Invalid vector index: {}", index);

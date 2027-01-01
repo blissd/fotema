@@ -287,6 +287,10 @@ impl PlacesAlbum {
     /// Maps a Shumate zoom level to a H3O resolution
     /// FIXME this is pretty coarse. Would be good map by scale or by fractional zoom levels.
     fn zoom_to_resolution(zoom_level: f64) -> h3o::Resolution {
+        // Zoom levels are clamped by the map widget between MIN_ZOOM_LEVEL and
+        // MAX_ZOOM_LEVEL, both far inside u32's range; truncate-and-match is
+        // exactly the coarsening this mapping wants.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         match zoom_level as u32 {
             a if a <= MIN_ZOOM_LEVEL => h3o::Resolution::Zero,
             4 => h3o::Resolution::One,
