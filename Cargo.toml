@@ -44,6 +44,7 @@ unused_self = "warn"
 similar_names = "warn"
 manual_midpoint = "warn"
 unnecessary_debug_formatting = "warn"
+used_underscore_binding = "warn"
 
 [lints]
 workspace = true

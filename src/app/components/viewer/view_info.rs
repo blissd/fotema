@@ -298,8 +298,8 @@ impl SimpleComponent for ViewInfo {
 
     fn init(
         (state, people_repo): Self::Init,
-        _root: Self::Root,
-        _sender: ComponentSender<Self>,
+        root: Self::Root,
+        sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let folder = adw::ActionRow::new();
         let file_name = adw::ActionRow::new();

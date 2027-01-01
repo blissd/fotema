@@ -148,7 +148,7 @@ impl SimpleComponent for PlacesAlbum {
 
     fn init(
         (state, active_view, thumb_ctx): Self::Init,
-        _root: Self::Root,
+        root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         //let map = Map::new();

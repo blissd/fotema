@@ -241,7 +241,7 @@ impl SimpleComponent for MonthsAlbum {
 
     fn init(
         (state, active_view, thumb_ctx): Self::Init,
-        _root: Self::Root,
+        root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let photo_grid = TypedGridView::new();
