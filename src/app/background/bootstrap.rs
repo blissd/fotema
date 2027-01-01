@@ -423,28 +423,34 @@ impl Controllers {
     }
 }
 
-pub struct Bootstrap {
-    settings_state: SettingsState,
+// Resources opened once and shared by all boot-time background tasks.
+struct TaskDeps {
+    stop: Arc<AtomicBool>,
 
     shared_state: SharedState,
 
-    con: Arc<Mutex<database::Connection>>,
-
     progress_monitor: Arc<Reducer<ProgressMonitor>>,
 
-    /// Background task runners. Only present after library path is set.
-    controllers: Option<Controllers>,
+    data_dir: std::path::PathBuf,
 
-    /// Current pictures base directory used by background tasks.
-    library_base_dir: Option<FlatpakPathBuf>,
+    cache_dir: std::path::PathBuf,
+
+    thumbnail_dir: std::path::PathBuf,
+
+    thumbnailer: Thumbnailer,
+
+    photo_repo: photo::Repository,
+
+    video_repo: video::Repository,
+
+    visual_repo: visual::Repository,
+
+    people_repo: people::Repository,
 }
 
 impl Bootstrap {
-    fn build_controllers(
-        &mut self,
-        library_base_dir: &FlatpakPathBuf,
-        sender: &ComponentSender<Self>,
-    ) -> anyhow::Result<Controllers> {
+    /// Opens the databases and tools that the boot-time background tasks share.
+    fn open_task_deps(&self, library_base_dir: &FlatpakPathBuf) -> anyhow::Result<TaskDeps> {
         let data_dir = glib::user_data_dir().join(APP_ID);
         let _ = std::fs::create_dir_all(&data_dir);
 
@@ -463,235 +469,98 @@ impl Bootstrap {
         let photo_repo =
             photo::Repository::open(library_base_dir, &cache_dir, &data_dir, self.con.clone())?;
 
-        let photo_thumbnailer = photo::PhotoThumbnailer::build(thumbnailer.clone())?;
-
-        let scanner = Scanner::build(&library_base_dir.sandbox_path)?;
-
         let video_repo =
             video::Repository::open(library_base_dir, &cache_dir, &data_dir, self.con.clone())?;
-
-        let video_thumbnailer = video::VideoThumbnailer::build(thumbnailer.clone())?;
-
-        let motion_photo_extractor = photo::MotionPhotoExtractor::build(&cache_dir)?;
 
         let visual_repo = visual::Repository::open(library_base_dir, &cache_dir, self.con.clone())?;
 
         let people_repo = people::Repository::open(&cache_dir, &data_dir, self.con.clone())?;
 
-        let stop = Arc::new(AtomicBool::new(false));
+        Ok(TaskDeps {
+            stop: Arc::new(AtomicBool::new(false)),
+            shared_state: self.shared_state.clone(),
+            progress_monitor: self.progress_monitor.clone(),
+            data_dir,
+            cache_dir,
+            thumbnail_dir,
+            thumbnailer,
+            photo_repo,
+            video_repo,
+            visual_repo,
+            people_repo,
+        })
+    }
+}
 
-        let load_library_task = LoadLibraryTask::builder()
-            .detach_worker((visual_repo.clone(), self.shared_state.clone()))
-            .forward(sender.input_sender(), |msg| match msg {
-                LoadLibraryTaskOutput::Done => {
-                    BootstrapInput::TaskCompleted(TaskName::LoadLibrary, None)
-                }
-            });
+pub struct Bootstrap {
+    settings_state: SettingsState,
 
-        let library_scan_task = LibraryScanTask::builder()
-            .detach_worker((scanner, photo_repo.clone(), video_repo.clone()))
-            .forward(sender.input_sender(), |msg| match msg {
-                LibraryScanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Scan),
-                LibraryScanTaskOutput::Completed => {
-                    BootstrapInput::TaskCompleted(TaskName::Scan, None)
-                }
-            });
+    shared_state: SharedState,
 
-        let photo_enrich_task = PhotoEnrichTask::builder()
-            .detach_worker((
-                stop.clone(),
-                photo_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoEnrichTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::EnrichPhoto)
-                }
-                PhotoEnrichTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::EnrichPhoto, Some(count))
-                }
-            });
+    con: Arc<Mutex<database::Connection>>,
 
-        let video_enrich_task = VideoEnrichTask::builder()
-            .detach_worker((
-                stop.clone(),
-                video_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                VideoEnrichTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::EnrichVideo)
-                }
-                VideoEnrichTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::EnrichVideo, Some(count))
-                }
-            });
+    progress_monitor: Arc<Reducer<ProgressMonitor>>,
 
-        let photo_extract_motion_task = PhotoExtractMotionTask::builder()
-            .detach_worker((
-                stop.clone(),
-                motion_photo_extractor,
-                photo_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoExtractMotionTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::MotionPhoto)
-                }
-                PhotoExtractMotionTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::MotionPhoto, Some(count))
-                }
-            });
+    /// Background task runners. Only present after library path is set.
+    controllers: Option<Controllers>,
 
-        let photo_thumbnail_task = PhotoThumbnailTask::builder()
-            .detach_worker((
-                stop.clone(),
-                thumbnail_dir.clone(),
-                photo_thumbnailer.clone(),
-                photo_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoThumbnailTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Thumbnail(ThumbnailType::Photo))
-                }
-                PhotoThumbnailTaskOutput::Completed(count) => BootstrapInput::TaskCompleted(
-                    TaskName::Thumbnail(ThumbnailType::Photo),
-                    Some(count),
-                ),
-            });
+    /// Current pictures base directory used by background tasks.
+    library_base_dir: Option<FlatpakPathBuf>,
+}
 
-        let video_thumbnail_task = VideoThumbnailTask::builder()
-            .detach_worker((
-                stop.clone(),
-                thumbnail_dir.clone(),
-                video_thumbnailer.clone(),
-                video_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                VideoThumbnailTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Thumbnail(ThumbnailType::Video))
-                }
-                VideoThumbnailTaskOutput::Completed(count) => BootstrapInput::TaskCompleted(
-                    TaskName::Thumbnail(ThumbnailType::Video),
-                    Some(count),
-                ),
-            });
+impl Bootstrap {
+    /// Builds the workers for boot-time background tasks and wires their
+    /// outputs back to the Bootstrap component.
+    fn build_controllers(
+        &mut self,
+        library_base_dir: &FlatpakPathBuf,
+        sender: &ComponentSender<Self>,
+    ) -> anyhow::Result<Controllers> {
+        let deps = self.open_task_deps(library_base_dir)?;
 
-        let transcoder = video::Transcoder::new(&cache_dir);
+        let photo_thumbnailer = photo::PhotoThumbnailer::build(deps.thumbnailer.clone())?;
 
-        let video_transcode_task = VideoTranscodeTask::builder()
-            .detach_worker((
-                stop.clone(),
-                self.shared_state.clone(),
-                video_repo.clone(),
-                transcoder,
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                VideoTranscodeTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Transcode)
-                }
-                VideoTranscodeTaskOutput::Completed => {
-                    BootstrapInput::TaskCompleted(TaskName::Transcode, None)
-                }
-            });
+        let video_thumbnailer = video::VideoThumbnailer::build(deps.thumbnailer.clone())?;
 
-        let photo_clean_task = PhotoCleanTask::builder()
-            .detach_worker((stop.clone(), photo_repo.clone()))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoCleanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::CleanPhoto),
-                PhotoCleanTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::CleanPhoto, Some(count))
-                }
-            });
+        let load_library_task = Self::build_load_library_task(&deps, sender);
 
-        let video_clean_task = VideoCleanTask::builder()
-            .detach_worker((stop.clone(), video_repo.clone()))
-            .forward(sender.input_sender(), |msg| match msg {
-                VideoCleanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::CleanVideo),
-                VideoCleanTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::CleanVideo, Some(count))
-                }
-            });
+        let scanner = Scanner::build(&library_base_dir.sandbox_path)?;
 
-        let photo_detect_faces_task = PhotoDetectFacesTask::builder()
-            .detach_worker((
-                stop.clone(),
-                data_dir.clone(),
-                thumbnailer.clone(),
-                photo_repo.clone(),
-                people_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoDetectFacesTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::DetectFaces)
-                }
-                PhotoDetectFacesTaskOutput::Completed => {
-                    BootstrapInput::TaskCompleted(TaskName::DetectFaces, None)
-                }
-            });
+        let library_scan_task = Self::build_library_scan_task(&deps, scanner, sender);
 
-        let photo_recognize_faces_task = PhotoRecognizeFacesTask::builder()
-            .detach_worker((
-                stop.clone(),
-                cache_dir.clone(),
-                people_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoRecognizeFacesTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::RecognizeFaces)
-                }
-                PhotoRecognizeFacesTaskOutput::Completed => {
-                    BootstrapInput::TaskCompleted(TaskName::RecognizeFaces, None)
-                }
-            });
+        let photo_enrich_task = Self::build_photo_enrich_task(&deps, sender);
 
-        let tidy_task =
-            TidyTask::builder()
-                .detach_worker(stop.clone())
-                .forward(sender.input_sender(), |msg| match msg {
-                    TidyTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Tidy),
-                    TidyTaskOutput::Completed => {
-                        BootstrapInput::TaskCompleted(TaskName::Tidy, None)
-                    }
-                });
+        let video_enrich_task = Self::build_video_enrich_task(&deps, sender);
 
-        let migrate = Migrate::build(people_repo, &data_dir, library_base_dir.clone());
+        let motion_photo_extractor = photo::MotionPhotoExtractor::build(&deps.cache_dir)?;
 
-        let migrate_task = MigrateTask::builder()
-            .detach_worker((stop.clone(), migrate))
-            .forward(sender.input_sender(), |msg| match msg {
-                MigrateTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Migrate),
-                MigrateTaskOutput::Completed => {
-                    BootstrapInput::TaskCompleted(TaskName::Migrate, None)
-                }
-            });
+        let photo_extract_motion_task =
+            Self::build_photo_extract_motion_task(&deps, motion_photo_extractor, sender);
 
-        let person_thumbnailer = people::PersonThumbnailer::build(thumbnailer.clone(), &cache_dir);
+        let photo_thumbnail_task =
+            Self::build_photo_thumbnail_task(&deps, photo_thumbnailer, sender);
 
-        let person_thumbnail_task = PersonThumbnailTask::builder()
-            .detach_worker((
-                stop.clone(),
-                person_thumbnailer,
-                photo_repo.clone(),
-                self.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PersonThumbnailTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::Thumbnail(ThumbnailType::Face))
-                }
-                PersonThumbnailTaskOutput::Completed(count) => BootstrapInput::TaskCompleted(
-                    TaskName::Thumbnail(ThumbnailType::Face),
-                    Some(count),
-                ),
-            });
+        let video_thumbnail_task =
+            Self::build_video_thumbnail_task(&deps, video_thumbnailer, sender);
+
+        let video_transcode_task = Self::build_video_transcode_task(&deps, sender);
+
+        let photo_clean_task = Self::build_photo_clean_task(&deps, sender);
+
+        let video_clean_task = Self::build_video_clean_task(&deps, sender);
+
+        let photo_detect_faces_task = Self::build_photo_detect_faces_task(&deps, sender);
+
+        let photo_recognize_faces_task = Self::build_photo_recognize_faces_task(&deps, sender);
+
+        let tidy_task = Self::build_tidy_task(&deps, sender);
+
+        let migrate_task = Self::build_migrate_task(&deps, library_base_dir, sender);
+
+        let person_thumbnail_task = Self::build_person_thumbnail_task(&deps, sender);
 
         let mut controllers = Controllers {
-            stop,
+            stop: deps.stop.clone(),
             started_at: None,
             shared_state: self.shared_state.clone(),
             settings_state: self.settings_state.clone(),
@@ -746,6 +615,298 @@ impl Bootstrap {
         controllers.add_task_person_thumbnails();
 
         Ok(controllers)
+    }
+
+    fn build_load_library_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<LoadLibraryTask> {
+        LoadLibraryTask::builder()
+            .detach_worker((deps.visual_repo.clone(), deps.shared_state.clone()))
+            .forward(sender.input_sender(), |msg| match msg {
+                LoadLibraryTaskOutput::Done => {
+                    BootstrapInput::TaskCompleted(TaskName::LoadLibrary, None)
+                }
+            })
+    }
+
+    fn build_library_scan_task(
+        deps: &TaskDeps,
+        scanner: Scanner,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<LibraryScanTask> {
+        LibraryScanTask::builder()
+            .detach_worker((scanner, deps.photo_repo.clone(), deps.video_repo.clone()))
+            .forward(sender.input_sender(), |msg| match msg {
+                LibraryScanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Scan),
+                LibraryScanTaskOutput::Completed => {
+                    BootstrapInput::TaskCompleted(TaskName::Scan, None)
+                }
+            })
+    }
+
+    fn build_photo_enrich_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PhotoEnrichTask> {
+        PhotoEnrichTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.photo_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                PhotoEnrichTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::EnrichPhoto)
+                }
+                PhotoEnrichTaskOutput::Completed(count) => {
+                    BootstrapInput::TaskCompleted(TaskName::EnrichPhoto, Some(count))
+                }
+            })
+    }
+
+    fn build_video_enrich_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<VideoEnrichTask> {
+        VideoEnrichTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.video_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                VideoEnrichTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::EnrichVideo)
+                }
+                VideoEnrichTaskOutput::Completed(count) => {
+                    BootstrapInput::TaskCompleted(TaskName::EnrichVideo, Some(count))
+                }
+            })
+    }
+
+    fn build_photo_extract_motion_task(
+        deps: &TaskDeps,
+        motion_photo_extractor: photo::MotionPhotoExtractor,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PhotoExtractMotionTask> {
+        PhotoExtractMotionTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                motion_photo_extractor,
+                deps.photo_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                PhotoExtractMotionTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::MotionPhoto)
+                }
+                PhotoExtractMotionTaskOutput::Completed(count) => {
+                    BootstrapInput::TaskCompleted(TaskName::MotionPhoto, Some(count))
+                }
+            })
+    }
+
+    fn build_photo_thumbnail_task(
+        deps: &TaskDeps,
+        photo_thumbnailer: photo::PhotoThumbnailer,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PhotoThumbnailTask> {
+        PhotoThumbnailTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.thumbnail_dir.clone(),
+                photo_thumbnailer,
+                deps.photo_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                PhotoThumbnailTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::Thumbnail(ThumbnailType::Photo))
+                }
+                PhotoThumbnailTaskOutput::Completed(count) => BootstrapInput::TaskCompleted(
+                    TaskName::Thumbnail(ThumbnailType::Photo),
+                    Some(count),
+                ),
+            })
+    }
+
+    fn build_video_thumbnail_task(
+        deps: &TaskDeps,
+        video_thumbnailer: video::VideoThumbnailer,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<VideoThumbnailTask> {
+        VideoThumbnailTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.thumbnail_dir.clone(),
+                video_thumbnailer,
+                deps.video_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                VideoThumbnailTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::Thumbnail(ThumbnailType::Video))
+                }
+                VideoThumbnailTaskOutput::Completed(count) => BootstrapInput::TaskCompleted(
+                    TaskName::Thumbnail(ThumbnailType::Video),
+                    Some(count),
+                ),
+            })
+    }
+
+    fn build_video_transcode_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<VideoTranscodeTask> {
+        let transcoder = video::Transcoder::new(&deps.cache_dir);
+
+        VideoTranscodeTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.shared_state.clone(),
+                deps.video_repo.clone(),
+                transcoder,
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                VideoTranscodeTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::Transcode)
+                }
+                VideoTranscodeTaskOutput::Completed => {
+                    BootstrapInput::TaskCompleted(TaskName::Transcode, None)
+                }
+            })
+    }
+
+    fn build_photo_clean_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PhotoCleanTask> {
+        PhotoCleanTask::builder()
+            .detach_worker((deps.stop.clone(), deps.photo_repo.clone()))
+            .forward(sender.input_sender(), |msg| match msg {
+                PhotoCleanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::CleanPhoto),
+                PhotoCleanTaskOutput::Completed(count) => {
+                    BootstrapInput::TaskCompleted(TaskName::CleanPhoto, Some(count))
+                }
+            })
+    }
+
+    fn build_video_clean_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<VideoCleanTask> {
+        VideoCleanTask::builder()
+            .detach_worker((deps.stop.clone(), deps.video_repo.clone()))
+            .forward(sender.input_sender(), |msg| match msg {
+                VideoCleanTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::CleanVideo),
+                VideoCleanTaskOutput::Completed(count) => {
+                    BootstrapInput::TaskCompleted(TaskName::CleanVideo, Some(count))
+                }
+            })
+    }
+
+    fn build_photo_detect_faces_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PhotoDetectFacesTask> {
+        PhotoDetectFacesTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.data_dir.clone(),
+                deps.thumbnailer.clone(),
+                deps.photo_repo.clone(),
+                deps.people_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                PhotoDetectFacesTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::DetectFaces)
+                }
+                PhotoDetectFacesTaskOutput::Completed => {
+                    BootstrapInput::TaskCompleted(TaskName::DetectFaces, None)
+                }
+            })
+    }
+
+    fn build_photo_recognize_faces_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PhotoRecognizeFacesTask> {
+        PhotoRecognizeFacesTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                deps.cache_dir.clone(),
+                deps.people_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                PhotoRecognizeFacesTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::RecognizeFaces)
+                }
+                PhotoRecognizeFacesTaskOutput::Completed => {
+                    BootstrapInput::TaskCompleted(TaskName::RecognizeFaces, None)
+                }
+            })
+    }
+
+    fn build_tidy_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<TidyTask> {
+        TidyTask::builder()
+            .detach_worker(deps.stop.clone())
+            .forward(sender.input_sender(), |msg| match msg {
+                TidyTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Tidy),
+                TidyTaskOutput::Completed => BootstrapInput::TaskCompleted(TaskName::Tidy, None),
+            })
+    }
+
+    fn build_migrate_task(
+        deps: &TaskDeps,
+        library_base_dir: &FlatpakPathBuf,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<MigrateTask> {
+        let migrate = Migrate::build(
+            deps.people_repo.clone(),
+            &deps.data_dir,
+            library_base_dir.clone(),
+        );
+
+        MigrateTask::builder()
+            .detach_worker((deps.stop.clone(), migrate))
+            .forward(sender.input_sender(), |msg| match msg {
+                MigrateTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Migrate),
+                MigrateTaskOutput::Completed => {
+                    BootstrapInput::TaskCompleted(TaskName::Migrate, None)
+                }
+            })
+    }
+
+    fn build_person_thumbnail_task(
+        deps: &TaskDeps,
+        sender: &ComponentSender<Self>,
+    ) -> WorkerController<PersonThumbnailTask> {
+        let person_thumbnailer =
+            people::PersonThumbnailer::build(deps.thumbnailer.clone(), &deps.cache_dir);
+
+        PersonThumbnailTask::builder()
+            .detach_worker((
+                deps.stop.clone(),
+                person_thumbnailer,
+                deps.photo_repo.clone(),
+                deps.progress_monitor.clone(),
+            ))
+            .forward(sender.input_sender(), |msg| match msg {
+                PersonThumbnailTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::Thumbnail(ThumbnailType::Face))
+                }
+                PersonThumbnailTaskOutput::Completed(count) => BootstrapInput::TaskCompleted(
+                    TaskName::Thumbnail(ThumbnailType::Face),
+                    Some(count),
+                ),
+            })
     }
 }
 
