@@ -1018,43 +1018,10 @@ impl SimpleAsyncComponent for App {
                     .and_then(|x| ViewName::from_str(x.as_str()).ok())
                     .unwrap_or(ViewName::Nothing);
 
-                // Set special library header, otherwise set standard label header
-                if child_name == ViewName::Library {
-                    let vs = adw::ViewSwitcher::builder()
-                        .stack(self.library.widget())
-                        .policy(adw::ViewSwitcherPolicy::Wide)
-                        .build();
-                    self.header_bar.set_title_widget(Some(&vs));
-                } else if let Some(child) = child {
-                    let page = self.main_stack.page(&child);
-                    let title = page.title().map(|x| x.to_string());
-                    let title = title.map(|text| {
-                        gtk::Label::builder()
-                            .label(text)
-                            .css_classes(["title"])
-                            .build()
-                    });
-                    self.header_bar.set_title_widget(title.as_ref());
-                }
+                self.update_header_title(child.as_ref(), child_name);
 
                 // figure out which view to activate
-                match child_name {
-                    ViewName::Library | ViewName::All | ViewName::Month | ViewName::Year => {
-                        // Note that we'll only won't get All, Month, and Year activations
-                        // here, they are handled in the Library view. However, we must handle
-                        // the enums for completeness.
-                        self.library.emit(LibraryInput::Activate);
-                    }
-                    ViewName::Videos => self.videos_page.emit(AlbumInput::Activate),
-                    ViewName::Selfies => self.selfies_page.emit(AlbumInput::Activate),
-                    ViewName::Animated => self.motion_page.emit(AlbumInput::Activate),
-                    ViewName::Folders => self.folders_album.emit(FoldersAlbumInput::Activate),
-                    ViewName::Folder => self.folder_view_album.emit(AlbumInput::Activate),
-                    ViewName::People => self.people_page.emit(PeopleAlbumInput::Activate),
-                    ViewName::Person => self.person_album.emit(PersonAlbumInput::Activate),
-                    ViewName::Places => self.places_page.emit(PlacesAlbumInput::Activate),
-                    ViewName::Nothing => warn!("Nothing activated... which should not happen"),
-                }
+                self.activate_view(child_name);
             }
             AppMsg::View(visual_id, filter) => {
                 // Send message to show image
@@ -1067,23 +1034,13 @@ impl SimpleAsyncComponent for App {
                 self.view_nav.emit(ViewNavInput::Hidden);
             }
             AppMsg::ViewFolder(path) => {
-                self.folder_view_album.emit(AlbumInput::Activate);
-                self.folder_view_album
-                    .emit(AlbumInput::Filter(AlbumFilter::Folder(path)));
-                self.picture_navigation_view.push_by_tag("album");
+                self.show_folder_album(AlbumFilter::Folder(path));
             }
             AppMsg::ViewGeographicArea(cell_index) => {
-                self.folder_view_album.emit(AlbumInput::Activate);
-                self.folder_view_album
-                    .emit(AlbumInput::Filter(AlbumFilter::GeographicArea(cell_index)));
-                self.picture_navigation_view.push_by_tag("album");
+                self.show_folder_album(AlbumFilter::GeographicArea(cell_index));
             }
             AppMsg::ViewPerson(person) => {
-                //info!("picture_ids = {:?}", picture_ids);
-                info!("Viewing person: {}", person.person_id);
-                self.person_album.emit(PersonAlbumInput::Activate);
-                self.person_album.emit(PersonAlbumInput::View(person));
-                self.picture_navigation_view.push_by_tag("person_album");
+                self.show_person_album(person);
             }
             AppMsg::PersonDeleted => {
                 self.picture_navigation_view.pop();
@@ -1093,53 +1050,7 @@ impl SimpleAsyncComponent for App {
                 self.people_page.emit(PeopleAlbumInput::Refresh);
             }
             AppMsg::TaskStarted(task_name) => {
-                self.spinner
-                    .set_visible(!self.main_navigation.shows_sidebar());
-                self.banner.set_revealed(true);
-                self.banner
-                    .set_button_label(Some(&fl!("banner-button-stop", "label")));
-
-                match task_name {
-                    TaskName::LoadLibrary | TaskName::Tidy | TaskName::Migrate => {
-                        // Show nothing
-                    }
-                    TaskName::Scan => {
-                        self.banner.set_title(&fl!("banner-scan-library"));
-                    }
-                    TaskName::EnrichPhoto => {
-                        self.banner.set_title(&fl!("banner-metadata-photos"));
-                    }
-                    TaskName::EnrichVideo => {
-                        self.banner.set_title(&fl!("banner-metadata-videos"));
-                    }
-                    TaskName::MotionPhoto => {
-                        self.banner.set_title(&fl!("banner-extract-motion-photos"));
-                    }
-                    TaskName::Thumbnail(ThumbnailType::Photo) => {
-                        self.banner.set_title(&fl!("banner-thumbnails-photos"));
-                    }
-                    TaskName::Thumbnail(ThumbnailType::Video) => {
-                        self.banner.set_title(&fl!("banner-thumbnails-videos"));
-                    }
-                    TaskName::Thumbnail(ThumbnailType::Face) => {
-                        self.banner.set_title(&fl!("banner-face-thumbnails"));
-                    }
-                    TaskName::DetectFaces => {
-                        self.banner.set_title(&fl!("banner-detect-faces-photos"));
-                    }
-                    TaskName::RecognizeFaces => {
-                        self.banner.set_title(&fl!("banner-recognize-faces-photos"));
-                    }
-                    TaskName::CleanPhoto => {
-                        self.banner.set_title(&fl!("banner-clean-photos"));
-                    }
-                    TaskName::CleanVideo => {
-                        self.banner.set_title(&fl!("banner-clean-videos"));
-                    }
-                    TaskName::Transcode => {
-                        self.banner.set_title(&fl!("banner-convert-videos"));
-                    }
-                }
+                self.start_banner(task_name);
             }
             AppMsg::BootstrapCompleted => {
                 info!("Bootstrap completed.");
@@ -1159,48 +1070,18 @@ impl SimpleAsyncComponent for App {
                 self.bootstrap.emit(BootstrapInput::ProcessMotionPhotos);
             }
             AppMsg::StopBackgroundTasks => {
-                info!("Stop all background tasks");
-                self.banner.set_button_label(None);
-                self.banner.set_title(&fl!("banner-stopping"));
-                self.bootstrap.emit(BootstrapInput::Stop);
+                self.stop_background_tasks();
             }
             AppMsg::StoppingBackgroundTasks => {
                 info!("Background tasks are stopping.");
                 self.banner.set_button_label(None);
                 self.banner.set_title(&fl!("banner-stopping"));
             }
-            AppMsg::Adapt(adaptive::Layout::Narrow) => {
-                self.main_navigation.set_collapsed(true);
-                self.main_navigation.set_show_sidebar(false);
-
-                // Notify of a change of layout.
-                *self.adaptive_layout.write() = adaptive::Layout::Narrow;
-            }
-            AppMsg::Adapt(adaptive::Layout::Wide) => {
-                let show = self.main_navigation.shows_sidebar();
-                self.main_navigation.set_collapsed(false);
-                self.main_navigation.set_show_sidebar(show);
-
-                // Notify of a change of layout.
-                *self.adaptive_layout.write() = adaptive::Layout::Wide;
+            AppMsg::Adapt(layout) => {
+                self.adapt_layout(layout);
             }
             AppMsg::OnboardDone(library_base_dir) => {
-                let mut settings = self.settings_state.read().clone();
-                settings.is_onboarding_complete = true;
-                settings.library_base_dir = host_path::host_path(&library_base_dir)
-                    .await
-                    .unwrap_or(FlatpakPathBuf::build(&library_base_dir, &library_base_dir));
-                *self.settings_state.write() = settings.clone();
-
-                self.bootstrap
-                    .emit(BootstrapInput::Configure(settings.library_base_dir.clone()));
-                self.lazy_thumbnail_task
-                    .sender()
-                    .emit(LazyThumbnailTaskInput::Configure(
-                        settings.library_base_dir.clone(),
-                    ));
-                self.picture_navigation_view.set_visible(true);
-                self.onboard_view.set_visible(false);
+                self.complete_onboarding(library_base_dir).await;
             }
         }
     }
@@ -1257,6 +1138,171 @@ impl App {
             settings.background_thumbnails_enabled,
         )?;
         Ok(())
+    }
+
+    /// Shows the folder album filtered to `filter` and navigates to it.
+    fn show_folder_album(&self, filter: AlbumFilter) {
+        self.folder_view_album.emit(AlbumInput::Activate);
+        self.folder_view_album.emit(AlbumInput::Filter(filter));
+        self.picture_navigation_view.push_by_tag("album");
+    }
+
+    /// Reveals the background-task banner with a stop button and the title
+    /// for the task that just started.
+    fn start_banner(&self, task_name: TaskName) {
+        self.spinner
+            .set_visible(!self.main_navigation.shows_sidebar());
+        self.banner.set_revealed(true);
+        self.banner
+            .set_button_label(Some(&fl!("banner-button-stop", "label")));
+
+        self.set_banner_title(task_name);
+    }
+
+    /// Sets the banner's stop button and title, then tells the bootstrap
+    /// component to stop all background tasks.
+    fn stop_background_tasks(&self) {
+        info!("Stop all background tasks");
+        self.banner.set_button_label(None);
+        self.banner.set_title(&fl!("banner-stopping"));
+        self.bootstrap.emit(BootstrapInput::Stop);
+    }
+
+    /// Adapts the layout between narrow (collapsed navigation, no sidebar)
+    /// and wide (expanded navigation, sidebar restored).
+    fn adapt_layout(&self, layout: adaptive::Layout) {
+        match layout {
+            adaptive::Layout::Narrow => {
+                self.main_navigation.set_collapsed(true);
+                self.main_navigation.set_show_sidebar(false);
+            }
+            adaptive::Layout::Wide => {
+                let show = self.main_navigation.shows_sidebar();
+                self.main_navigation.set_collapsed(false);
+                self.main_navigation.set_show_sidebar(show);
+            }
+        }
+
+        // Notify of a change of layout.
+        *self.adaptive_layout.write() = layout;
+    }
+
+    /// Marks onboarding complete with the chosen library directory, configures
+    /// the background tasks, and switches to the main view.
+    async fn complete_onboarding(&self, library_base_dir: std::path::PathBuf) {
+        let mut settings = self.settings_state.read().clone();
+        settings.is_onboarding_complete = true;
+        settings.library_base_dir = host_path::host_path(&library_base_dir)
+            .await
+            .unwrap_or(FlatpakPathBuf::build(&library_base_dir, &library_base_dir));
+        *self.settings_state.write() = settings.clone();
+
+        self.bootstrap
+            .emit(BootstrapInput::Configure(settings.library_base_dir.clone()));
+        self.lazy_thumbnail_task
+            .sender()
+            .emit(LazyThumbnailTaskInput::Configure(
+                settings.library_base_dir.clone(),
+            ));
+        self.picture_navigation_view.set_visible(true);
+        self.onboard_view.set_visible(false);
+    }
+
+    /// Shows a person's album and navigates to it.
+    fn show_person_album(&self, person: people::model::Person) {
+        info!("Viewing person: {}", person.person_id);
+        self.person_album.emit(PersonAlbumInput::Activate);
+        self.person_album.emit(PersonAlbumInput::View(person));
+        self.picture_navigation_view.push_by_tag("person_album");
+    }
+
+    /// Sets the header bar's title widget: a wide view switcher on the
+    /// library page, otherwise a label with the stack page's title.
+    fn update_header_title(&self, child: Option<&gtk::Widget>, child_name: ViewName) {
+        if child_name == ViewName::Library {
+            let vs = adw::ViewSwitcher::builder()
+                .stack(self.library.widget())
+                .policy(adw::ViewSwitcherPolicy::Wide)
+                .build();
+            self.header_bar.set_title_widget(Some(&vs));
+        } else if let Some(child) = child {
+            let page = self.main_stack.page(child);
+            let title = page.title().map(|x| x.to_string());
+            let title = title.map(|text| {
+                gtk::Label::builder()
+                    .label(text)
+                    .css_classes(["title"])
+                    .build()
+            });
+            self.header_bar.set_title_widget(title.as_ref());
+        }
+    }
+
+    /// Emits the activation message appropriate for the visible view.
+    fn activate_view(&self, child_name: ViewName) {
+        match child_name {
+            ViewName::Library | ViewName::All | ViewName::Month | ViewName::Year => {
+                // Note that we'll only won't get All, Month, and Year activations
+                // here, they are handled in the Library view. However, we must handle
+                // the enums for completeness.
+                self.library.emit(LibraryInput::Activate);
+            }
+            ViewName::Videos => self.videos_page.emit(AlbumInput::Activate),
+            ViewName::Selfies => self.selfies_page.emit(AlbumInput::Activate),
+            ViewName::Animated => self.motion_page.emit(AlbumInput::Activate),
+            ViewName::Folders => self.folders_album.emit(FoldersAlbumInput::Activate),
+            ViewName::Folder => self.folder_view_album.emit(AlbumInput::Activate),
+            ViewName::People => self.people_page.emit(PeopleAlbumInput::Activate),
+            ViewName::Person => self.person_album.emit(PersonAlbumInput::Activate),
+            ViewName::Places => self.places_page.emit(PlacesAlbumInput::Activate),
+            ViewName::Nothing => warn!("Nothing activated... which should not happen"),
+        }
+    }
+
+    /// Shows the background-task banner with a title describing the task that
+    /// just started. Load, tidy, and migrate run silently.
+    fn set_banner_title(&self, task_name: TaskName) {
+        match task_name {
+            TaskName::LoadLibrary | TaskName::Tidy | TaskName::Migrate => {
+                // Show nothing
+            }
+            TaskName::Scan => {
+                self.banner.set_title(&fl!("banner-scan-library"));
+            }
+            TaskName::EnrichPhoto => {
+                self.banner.set_title(&fl!("banner-metadata-photos"));
+            }
+            TaskName::EnrichVideo => {
+                self.banner.set_title(&fl!("banner-metadata-videos"));
+            }
+            TaskName::MotionPhoto => {
+                self.banner.set_title(&fl!("banner-extract-motion-photos"));
+            }
+            TaskName::Thumbnail(ThumbnailType::Photo) => {
+                self.banner.set_title(&fl!("banner-thumbnails-photos"));
+            }
+            TaskName::Thumbnail(ThumbnailType::Video) => {
+                self.banner.set_title(&fl!("banner-thumbnails-videos"));
+            }
+            TaskName::Thumbnail(ThumbnailType::Face) => {
+                self.banner.set_title(&fl!("banner-face-thumbnails"));
+            }
+            TaskName::DetectFaces => {
+                self.banner.set_title(&fl!("banner-detect-faces-photos"));
+            }
+            TaskName::RecognizeFaces => {
+                self.banner.set_title(&fl!("banner-recognize-faces-photos"));
+            }
+            TaskName::CleanPhoto => {
+                self.banner.set_title(&fl!("banner-clean-photos"));
+            }
+            TaskName::CleanVideo => {
+                self.banner.set_title(&fl!("banner-clean-videos"));
+            }
+            TaskName::Transcode => {
+                self.banner.set_title(&fl!("banner-convert-videos"));
+            }
+        }
     }
 }
 
