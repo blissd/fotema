@@ -9,10 +9,7 @@ allow-wildcard-imports = [
     "relm4::prelude",
     "relm4::gtk::prelude",
     "relm4::adw::prelude",
-    "gtk::prelude",
-    "adw::prelude",
     "shumate::prelude",
     "rayon::prelude",
     "opencv::prelude",
-    "chrono::prelude",
 ]
