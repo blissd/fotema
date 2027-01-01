@@ -16,6 +16,7 @@ pub mod photo_enrich_task;
 pub mod photo_extract_motion_task;
 pub mod photo_recognize_faces_task;
 pub mod photo_thumbnail_task;
+pub mod priority;
 pub mod thumbnail_state;
 pub mod tidy_task;
 
