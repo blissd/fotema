@@ -66,7 +66,7 @@ use self::components::{
     viewer::view_nav::{ViewNav, ViewNavInput, ViewNavOutput},
 };
 
-mod background;
+pub(crate) mod background;
 
 use self::background::bootstrap::{
     Bootstrap, BootstrapInput, BootstrapOutput, TaskName, ThumbnailType,

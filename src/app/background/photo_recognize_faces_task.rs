@@ -19,6 +19,8 @@ use fotema_core::people::model::{DetectedFace, PersonForRecognition};
 
 use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
 
+use super::priority;
+
 #[derive(Debug)]
 pub enum PhotoRecognizeFacesTaskInput {
     Start,
@@ -44,6 +46,10 @@ pub struct PhotoRecognizeFacesTask {
     progress_monitor: Arc<Reducer<ProgressMonitor>>,
 
     cache_dir: PathBuf,
+
+    /// Small dedicated pool running at background priority, so person
+    /// recognition cannot crowd out the global rayon pool's work.
+    pool: Arc<rayon::ThreadPool>,
 }
 
 impl PhotoRecognizeFacesTask {
@@ -93,29 +99,31 @@ impl PhotoRecognizeFacesTask {
 
         let recognizer = FaceRecognizer::build(&self.cache_dir, people.clone())?;
 
-        unprocessed
-            //.into_iter()
-            .into_par_iter()
-            .take_any_while(|_| !self.stop.load(Ordering::Relaxed))
-            .for_each(|unknown_face| {
-                let is_match = recognizer.recognize(&unknown_face);
-                if let Ok(Some(person_id)) = is_match {
-                    info!(
-                        "Face {} looks like person {}",
-                        unknown_face.face_id, person_id
-                    );
-                    let mut repo = self.repo.clone();
-                    let result = repo.mark_as_person_unconfirmed(unknown_face.face_id, person_id);
-                    if let Err(e) = result {
-                        error!(
-                            "Failed marking face {} as person: {:?}",
-                            unknown_face.face_id, e
+        self.pool.install(|| {
+            unprocessed
+                .into_par_iter()
+                .take_any_while(|_| !self.stop.load(Ordering::Relaxed))
+                .for_each(|unknown_face| {
+                    let is_match = recognizer.recognize(&unknown_face);
+                    if let Ok(Some(person_id)) = is_match {
+                        info!(
+                            "Face {} looks like person {}",
+                            unknown_face.face_id, person_id
                         );
+                        let mut repo = self.repo.clone();
+                        let result =
+                            repo.mark_as_person_unconfirmed(unknown_face.face_id, person_id);
+                        if let Err(e) = result {
+                            error!(
+                                "Failed marking face {} as person: {:?}",
+                                unknown_face.face_id, e
+                            );
+                        }
                     }
-                }
 
-                self.progress_monitor.emit(ProgressMonitorInput::Advance);
-            });
+                    self.progress_monitor.emit(ProgressMonitorInput::Advance);
+                });
+        });
 
         let mut repo = self.repo.clone();
         for person in people {
@@ -159,6 +167,7 @@ impl Worker for PhotoRecognizeFacesTask {
             repo,
             progress_monitor,
             cache_dir,
+            pool: Arc::new(priority::nice_background_pool()),
         }
     }
 

@@ -28,6 +28,8 @@ use fotema_core::thumbnailify::{ThumbnailQuality, ThumbnailSize};
 use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
 use deadpool::managed;
 
+use super::priority;
+
 struct FaceDetectorPoolManager {
     face_extractor_builder: FaceExtractorBuilder,
 }
@@ -78,6 +80,10 @@ pub struct PhotoDetectFacesTask {
     people_repo: people::Repository,
 
     progress_monitor: Arc<Reducer<ProgressMonitor>>,
+
+    /// Small dedicated pool running at background priority, sized to match
+    /// the detector pool so there is one warm extractor per worker.
+    pool: Arc<rayon::ThreadPool>,
 }
 
 impl PhotoDetectFacesTask {
@@ -149,9 +155,10 @@ impl PhotoDetectFacesTask {
         // unbounded pool would build one per rayon worker (one per CPU core),
         // thrashing memory and session initialisation. A small pool keeps a few
         // detectors warm and reuses them across photos.
-        let pool_size = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
+        let detector_pool_size =
+            std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
         let detector_pool = FaceDetectorPool::builder(detector_pool_manager)
-            .max_size(pool_size)
+            .max_size(detector_pool_size)
             .build()?;
 
         // Face detection needs an XLarge thumbnail. Generate it here (along
@@ -160,52 +167,54 @@ impl PhotoDetectFacesTask {
         // thumbnail pass.
         let photo_thumbnailer = PhotoThumbnailer::build(self.thumbnailer.clone())?;
 
-        unprocessed
-            .par_iter()
-            .take_any_while(|_| !self.stop.load(Ordering::Relaxed))
-            .for_each(|candidate| {
-                let mut repo = self.people_repo.clone();
+        self.pool.install(|| {
+            unprocessed
+                .par_iter()
+                .take_any_while(|_| !self.stop.load(Ordering::Relaxed))
+                .for_each(|candidate| {
+                    let mut repo = self.people_repo.clone();
 
-                let hash = candidate.thumbnail_hash();
-                let xlarge = self
-                    .thumbnailer
-                    .get_thumbnail_hash_output(&hash, ThumbnailSize::XLarge);
-                if !xlarge.exists() {
-                    let generated = block_on(photo_thumbnailer.thumbnails(
-                        &candidate.path,
-                        &[
-                            (ThumbnailSize::XLarge, ThumbnailQuality::High),
-                            (ThumbnailSize::Large, ThumbnailQuality::Normal),
-                        ],
-                    ));
-                    if let Err(e) = generated {
+                    let hash = candidate.thumbnail_hash();
+                    let xlarge = self
+                        .thumbnailer
+                        .get_thumbnail_hash_output(&hash, ThumbnailSize::XLarge);
+                    if !xlarge.exists() {
+                        let generated = block_on(photo_thumbnailer.thumbnails(
+                            &candidate.path,
+                            &[
+                                (ThumbnailSize::XLarge, ThumbnailQuality::High),
+                                (ThumbnailSize::Large, ThumbnailQuality::Normal),
+                            ],
+                        ));
+                        if let Err(e) = generated {
+                            error!(
+                                "Failed generating thumbnail for face detection: {:?}: {:?}",
+                                candidate.path.host_path, e
+                            );
+                        }
+                    }
+
+                    // Careful! panic::catch_unwind returns Ok(Err) if the evaluated expression returns
+                    // an error but doesn't panic.
+                    let result = block_on(async {
+                        match detector_pool.get().await {
+                            Ok(mut detector) => detector.extract_faces(candidate).await,
+                            Err(e) => Err(anyhow!("Failed to acquire face detector: {e:?}")),
+                        }
+                    })
+                    .and_then(|faces| repo.clone().add_face_scans(&candidate.picture_id, &faces));
+
+                    if result.is_err() {
                         error!(
-                            "Failed generating thumbnail for face detection: {:?}: {:?}",
-                            candidate.path.host_path, e
+                            "Failed detecting faces: Photo path: {:?}. Error: {:?}",
+                            candidate.path.sandbox_path, result
                         );
+                        let _ = repo.mark_face_scan_broken(&candidate.picture_id);
                     }
-                }
 
-                // Careful! panic::catch_unwind returns Ok(Err) if the evaluated expression returns
-                // an error but doesn't panic.
-                let result = block_on(async {
-                    match detector_pool.get().await {
-                        Ok(mut detector) => detector.extract_faces(candidate).await,
-                        Err(e) => Err(anyhow!("Failed to acquire face detector: {e:?}")),
-                    }
-                })
-                .and_then(|faces| repo.clone().add_face_scans(&candidate.picture_id, &faces));
-
-                if result.is_err() {
-                    error!(
-                        "Failed detecting faces: Photo path: {:?}. Error: {:?}",
-                        candidate.path.sandbox_path, result
-                    );
-                    let _ = repo.mark_face_scan_broken(&candidate.picture_id);
-                }
-
-                self.progress_monitor.emit(ProgressMonitorInput::Advance);
-            });
+                    self.progress_monitor.emit(ProgressMonitorInput::Advance);
+                });
+        });
 
         info!(
             "Detected faces in {} photos in {} seconds.",
@@ -244,6 +253,7 @@ impl Worker for PhotoDetectFacesTask {
             photo_repo,
             people_repo,
             progress_monitor,
+            pool: Arc::new(priority::nice_background_pool()),
         }
     }
 

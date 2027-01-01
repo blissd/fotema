@@ -39,17 +39,7 @@ use fotema_core::video::VideoThumbnailer;
 
 use crate::APP_ID;
 
-/// Lower the calling thread's scheduling priority to the lowest normal
-/// priority (nice 19) so lazy thumbnail generation yields to the UI and
-/// other work.
-fn lower_priority() {
-    // SAFETY: setpriority is a plain syscall wrapper; PRIO_PROCESS with
-    // who 0 targets the calling thread (its tid) on Linux.
-    #[allow(unsafe_code)]
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, 0, 19);
-    }
-}
+use super::priority::{LAZY_THUMBNAIL_NICE, set_thread_nice};
 use crate::app::SharedState;
 
 use super::thumbnail_state::ThumbnailState;
@@ -411,7 +401,7 @@ impl LazyThumbnailTask {
             thread::Builder::new()
                 .name("lazy_thumbnail".to_owned())
                 .spawn(move || {
-                    lower_priority();
+                    set_thread_nice(LAZY_THUMBNAIL_NICE);
                     runner.run(rx);
                 })
                 .expect("Failed to spawn lazy thumbnail runner");

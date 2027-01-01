@@ -10,6 +10,7 @@ mod host_path;
 mod languages;
 
 use app::App;
+use app::background::priority::configure_rayon_pool;
 
 use config::{APP_ID, GETTEXT_PACKAGE, LOCALEDIR, RESOURCES_FILE};
 use gettextrs::{LocaleCategory, gettext};
@@ -44,6 +45,11 @@ fn main() {
         .with_env_filter(env_filter)
         .compact()
         .init();
+
+    // Demote rayon's background workers (scanning, enrichment, face
+    // detection) so they yield to the UI. Must run before any rayon
+    // dispatch because rayon spawns its workers on first use.
+    configure_rayon_pool();
 
     // setup gettext
     #[allow(unsafe_code)]
