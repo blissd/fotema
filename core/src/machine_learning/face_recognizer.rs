@@ -99,8 +99,10 @@ impl FaceRecognizer {
                     l2_score.unwrap_or(Self::L2NORM_SIMILAR_THRESH + 100.0),
                 )
             })
-            // FIXME do we need to filter out NaNs?
-            .min_by_key(|x| (x.1 * 10000.0) as i32); // f64 doesn't implement Ord.
+            // f64 doesn't implement Ord, so compare with total_cmp: total
+            // ordering over floats including NaN (NaN sorts as greater than
+            // everything, so NaN scores lose to any real match).
+            .min_by(|a, b| a.1.total_cmp(&b.1));
 
         if let Some((person, l2_score)) = best_person_and_score {
             // The internet said the l2norm should give better results than the cosine.

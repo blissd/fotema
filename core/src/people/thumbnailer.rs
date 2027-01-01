@@ -5,6 +5,14 @@
 // Generates high-quality thumbnails for faces selected as the thumbnail for a person.
 // Necessary because face thumbnails are extracted from x-large thumbnail images, which
 // makes the face thumbnails quite small.
+//
+// Pixel-dimension to f32 arithmetic for cropping faces out of photos; dimensions
+// are bounded by image sizes, so the cast lints are allowed module-wide.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
 
 use std::path::PathBuf;
 

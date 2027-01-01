@@ -481,6 +481,9 @@ impl ThumbnailQueue {
         // model: the unfiltered model holds items hidden by the album's filter
         // (e.g. pictures while the Video view is active).
         for index in first_index..last_index {
+            // Model position; usize index into a bounded window over the grid
+            // contents, comfortably inside u32.
+            #[allow(clippy::cast_possible_truncation)]
             let Some(item) = grid.get_visible(index as u32) else {
                 continue;
             };
@@ -544,6 +547,15 @@ impl ThumbnailQueue {
 /// adjustment extents. The proportional estimate overshoots at the bottom of
 /// the grid (the adjustment's upper bound includes trailing space past the
 /// last tile), so the window is anchored to always cover at least one screen.
+// Scroll-offset arithmetic mixes f64 (GTK adjustment values) with usize item
+// indexes and u32 model positions. Values are derived from viewport extents
+// and grid lengths, always non-negative and bounded by real widget sizes, so
+// the casts stay below.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
 fn visible_window(
     start: f64,
     height: f64,
