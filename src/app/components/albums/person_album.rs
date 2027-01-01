@@ -3,13 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gtk::prelude::OrientableExt;
+use relm4::RelmObjectExt;
 use relm4::actions::{RelmAction, RelmActionGroup};
 use relm4::adw;
 use relm4::adw::prelude::*;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::gdk;
-use relm4::*;
+use relm4::prelude::{
+    Component, ComponentController, ComponentParts, ComponentSender, Controller, SimpleComponent,
+    WidgetRef,
+};
 
 use crate::app::ActiveView;
 use crate::app::SharedState;

@@ -6,13 +6,15 @@ use gtk::prelude::OrientableExt;
 
 use fotema_core::people;
 
+use relm4::RelmObjectExt;
+use relm4::adw;
 use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::gdk;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::gtk::prelude::*;
+use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
-use relm4::*;
 
 use crate::adaptive;
 use crate::app::ActiveView;

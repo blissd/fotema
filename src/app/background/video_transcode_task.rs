@@ -6,7 +6,7 @@ use relm4::Reducer;
 use relm4::Worker;
 use relm4::prelude::*;
 
-use anyhow::{Context, Result};
+use anyhow::Context;
 
 use fotema_core::FlatpakPathBuf;
 use fotema_core::Visual;
@@ -50,7 +50,7 @@ pub struct VideoTranscodeTask {
 }
 
 impl VideoTranscodeTask {
-    fn transcode_all(&mut self, sender: &ComponentSender<Self>) -> Result<()> {
+    fn transcode_all(&mut self, sender: &ComponentSender<Self>) {
         let unprocessed: Vec<Arc<Visual>> = {
             let data = self.state.read();
             data.iter()
@@ -97,8 +97,6 @@ impl VideoTranscodeTask {
         self.progress_monitor.emit(ProgressMonitorInput::Complete);
 
         let _ = sender.output(VideoTranscodeTaskOutput::Completed);
-
-        Ok(())
     }
 }
 
@@ -131,9 +129,7 @@ impl Worker for VideoTranscodeTask {
             VideoTranscodeTaskInput::Start => {
                 info!("Transcoding all incompatible videos");
 
-                if let Err(e) = self.transcode_all(&sender) {
-                    error!("Failed to transcode photo: {}", e);
-                }
+                self.transcode_all(&sender);
             }
         }
     }

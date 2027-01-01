@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use relm4::RelmListBoxExt;
 use relm4::adw::{self, prelude::*};
 use relm4::gtk::{self, gdk};
 use relm4::prelude::*;
-use relm4::*;
 
 use crate::fl;
 use fotema_core::FaceId;
