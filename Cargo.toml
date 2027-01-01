@@ -58,6 +58,10 @@ struct_excessive_bools = "warn"
 trivially_copy_pass_by_ref = "warn"
 wildcard_imports = "warn"
 must_use_candidate = "warn"
+# relm4's AsyncComponent/SimpleAsyncComponent and deadpool's managed::Manager
+# declare their hook methods as async regardless of whether the impl awaits,
+# so unused_async_trait_impl can never be satisfied here.
+unused_async_trait_impl = { level = "allow", priority = -1 }
 
 [lints]
 workspace = true
