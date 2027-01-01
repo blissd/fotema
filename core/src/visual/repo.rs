@@ -8,8 +8,8 @@ use crate::video::VideoId;
 use crate::visual::model::{PictureOrientation, Visual, VisualId};
 
 use crate::path_encoding;
-use anyhow::*;
-use chrono::*;
+use anyhow::Result;
+use chrono::{DateTime, TimeDelta, Utc};
 use h3o::LatLng;
 use rusqlite;
 use rusqlite::Row;

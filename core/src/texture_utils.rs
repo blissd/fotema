@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use anyhow::*;
+use anyhow::Result;
+use anyhow::anyhow;
 use gdk4::prelude::TextureExt;
 use image::DynamicImage;
 

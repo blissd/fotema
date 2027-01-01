@@ -6,7 +6,7 @@ use gtk::prelude::OrientableExt;
 
 use fotema_core::people;
 
-use relm4::binding::*;
+use relm4::binding::I32Binding;
 use relm4::gtk;
 use relm4::gtk::gdk;
 use relm4::gtk::prelude::WidgetExt;

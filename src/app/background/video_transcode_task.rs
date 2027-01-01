@@ -6,7 +6,7 @@ use relm4::Reducer;
 use relm4::Worker;
 use relm4::prelude::*;
 
-use anyhow::*;
+use anyhow::{Context, Result};
 
 use fotema_core::FlatpakPathBuf;
 use fotema_core::Visual;

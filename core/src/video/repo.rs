@@ -10,8 +10,8 @@ use crate::file_types;
 use crate::path_encoding;
 use crate::video::model::{Video, VideoId};
 
-use anyhow::*;
-use chrono::*;
+use anyhow::Result;
+use chrono::TimeDelta;
 use rusqlite;
 use rusqlite::Row;
 use rusqlite::params;

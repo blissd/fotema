@@ -6,7 +6,7 @@ use crate::people::FaceDetectionCandidate;
 use crate::texture_utils;
 use crate::thumbnailify::{ThumbnailSize, Thumbnailer, resize::crop_and_resize};
 
-use anyhow::*;
+use anyhow::Result;
 
 use super::nms::Nms;
 

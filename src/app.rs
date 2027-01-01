@@ -38,7 +38,7 @@ use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
-use anyhow::*;
+use anyhow::Result;
 
 use strum::{AsRefStr, FromRepr};
 

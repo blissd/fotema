@@ -7,8 +7,7 @@ use crate::thumbnailify;
 use crate::thumbnailify::{ThumbnailQuality, ThumbnailSize};
 use crate::video::display_matrix::av_display_rotation_get;
 
-use anyhow::Context;
-use anyhow::*;
+use anyhow::{Context, Result};
 use image::ImageBuffer;
 use image::imageops;
 use std::result::Result::Ok;

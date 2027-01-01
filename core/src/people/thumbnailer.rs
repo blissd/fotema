@@ -14,7 +14,7 @@ use crate::texture_utils;
 use crate::thumbnailify;
 use crate::thumbnailify::ThumbnailSize;
 
-use anyhow::*;
+use anyhow::Result;
 use glycin;
 use tracing::error;
 
