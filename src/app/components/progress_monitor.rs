@@ -15,8 +15,7 @@ pub enum ThumbnailType {
 /// Note that some background tasks just have the banner and spinner.
 #[derive(Debug, Clone, Copy)]
 pub enum TaskName {
-    EnrichPhoto,
-    EnrichVideo,
+    Enrich,
     Thumbnail(ThumbnailType),
     Transcode,
     MotionPhoto,

@@ -67,13 +67,8 @@ impl SimpleComponent for ProgressPanel {
                 if count == 0 {
                     self.progress_bar.set_visible(true);
                     match task_name {
-                        TaskName::EnrichPhoto => {
-                            self.progress_bar
-                                .set_text(Some(&fl!("progress-metadata-photos")));
-                        }
-                        TaskName::EnrichVideo => {
-                            self.progress_bar
-                                .set_text(Some(&fl!("progress-metadata-videos")));
+                        TaskName::Enrich => {
+                            self.progress_bar.set_text(Some(&fl!("progress-metadata")));
                         }
                         TaskName::Thumbnail(ThumbnailType::Photo) => {
                             self.progress_bar

@@ -270,11 +270,8 @@ prefs-library-section-db-clean =
 
 ## Progress bar for background tasks
 
-# Extracting details from photo EXIF data
-progress-metadata-photos = Processing photo metadata.
-
-# Extracting details from video container metadata
-progress-metadata-videos = Processing video metadata.
+# Extracting details from photo EXIF data and video container metadata
+progress-metadata = Processing metadata.
 
 # Generating thumbnails from photos
 progress-thumbnails-photos = Generating photo thumbnails.
@@ -307,11 +304,8 @@ progress-idle = Idle.
 # Scanning file system for new photos
 banner-scan-library = Scanning library.
 
-# Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Processing photo metadata.
-
-# Processing new videos to extract metadata from video container.
-banner-metadata-videos = Processing video metadata.
+# Processing new photos and videos to extract metadata.
+banner-metadata = Processing metadata.
 
 # Generating thumbnails for all photos.
 banner-thumbnails-photos = Generating photo thumbnails. This will take a while.

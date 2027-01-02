@@ -31,6 +31,7 @@ use anyhow;
 use super::{
     library_scan_task::{LibraryScanTask, LibraryScanTaskInput, LibraryScanTaskOutput},
     load_library_task::{LoadLibraryTask, LoadLibraryTaskInput, LoadLibraryTaskOutput},
+    metadata_enrich_task::{MetadataEnrichTask, MetadataEnrichTaskInput, MetadataEnrichTaskOutput},
     migrate_task::{MigrateTask, MigrateTaskInput, MigrateTaskOutput},
     person_thumbnail_task::{
         PersonThumbnailTask, PersonThumbnailTaskInput, PersonThumbnailTaskOutput,
@@ -39,7 +40,6 @@ use super::{
     photo_detect_faces_task::{
         PhotoDetectFacesTask, PhotoDetectFacesTaskInput, PhotoDetectFacesTaskOutput,
     },
-    photo_enrich_task::{PhotoEnrichTask, PhotoEnrichTaskInput, PhotoEnrichTaskOutput},
     photo_extract_motion_task::{
         PhotoExtractMotionTask, PhotoExtractMotionTaskInput, PhotoExtractMotionTaskOutput,
     },
@@ -49,7 +49,6 @@ use super::{
     photo_thumbnail_task::{PhotoThumbnailTask, PhotoThumbnailTaskInput, PhotoThumbnailTaskOutput},
     tidy_task::{TidyTask, TidyTaskInput, TidyTaskOutput},
     video_clean_task::{VideoCleanTask, VideoCleanTaskInput, VideoCleanTaskOutput},
-    video_enrich_task::{VideoEnrichTask, VideoEnrichTaskInput, VideoEnrichTaskOutput},
     video_thumbnail_task::{VideoThumbnailTask, VideoThumbnailTaskInput, VideoThumbnailTaskOutput},
     video_transcode_task::{VideoTranscodeTask, VideoTranscodeTaskInput, VideoTranscodeTaskOutput},
 };
@@ -74,8 +73,7 @@ pub enum ThumbnailType {
 pub enum TaskName {
     LoadLibrary,
     Scan,
-    EnrichPhoto,
-    EnrichVideo,
+    Enrich,
     MotionPhoto,
     Thumbnail(ThumbnailType),
     CleanPhoto,
@@ -152,8 +150,7 @@ pub struct Controllers {
     load_library_task: Arc<WorkerController<LoadLibraryTask>>,
     library_scan_task: Arc<WorkerController<LibraryScanTask>>,
 
-    photo_enrich_task: Arc<WorkerController<PhotoEnrichTask>>,
-    video_enrich_task: Arc<WorkerController<VideoEnrichTask>>,
+    metadata_enrich_task: Arc<WorkerController<MetadataEnrichTask>>,
 
     photo_clean_task: Arc<WorkerController<PhotoCleanTask>>,
     video_clean_task: Arc<WorkerController<VideoCleanTask>>,
@@ -271,14 +268,11 @@ impl Controllers {
         self.enqueue(Box::new(move || sender.emit(LibraryScanTaskInput::Start)));
     }
 
-    fn add_task_photo_enrich(&mut self) {
-        let sender = self.photo_enrich_task.sender().clone();
-        self.enqueue(Box::new(move || sender.emit(PhotoEnrichTaskInput::Start)));
-    }
-
-    fn add_task_video_enrich(&mut self) {
-        let sender = self.video_enrich_task.sender().clone();
-        self.enqueue(Box::new(move || sender.emit(VideoEnrichTaskInput::Start)));
+    fn add_task_metadata_enrich(&mut self) {
+        let sender = self.metadata_enrich_task.sender().clone();
+        self.enqueue(Box::new(move || {
+            sender.emit(MetadataEnrichTaskInput::Start)
+        }));
     }
 
     fn add_task_photo_thumbnail(&mut self) {
@@ -528,9 +522,7 @@ impl Bootstrap {
 
         let library_scan_task = Self::build_library_scan_task(&deps, scanner, sender);
 
-        let photo_enrich_task = Self::build_photo_enrich_task(&deps, sender);
-
-        let video_enrich_task = Self::build_video_enrich_task(&deps, sender);
+        let metadata_enrich_task = Self::build_metadata_enrich_task(&deps, sender);
 
         let motion_photo_extractor = photo::MotionPhotoExtractor::build(&deps.cache_dir)?;
 
@@ -566,8 +558,7 @@ impl Bootstrap {
             settings_state: self.settings_state.clone(),
             load_library_task: Arc::new(load_library_task),
             library_scan_task: Arc::new(library_scan_task),
-            photo_enrich_task: Arc::new(photo_enrich_task),
-            video_enrich_task: Arc::new(video_enrich_task),
+            metadata_enrich_task: Arc::new(metadata_enrich_task),
             photo_extract_motion_task: Arc::new(photo_extract_motion_task),
             photo_clean_task: Arc::new(photo_clean_task),
             video_clean_task: Arc::new(video_clean_task),
@@ -592,8 +583,7 @@ impl Bootstrap {
         controllers.add_task_migrate();
 
         controllers.add_task_library_scan();
-        controllers.add_task_photo_enrich();
-        controllers.add_task_video_enrich();
+        controllers.add_task_metadata_enrich();
 
         // If loaded library is currently empty, then refresh now that the photo and video scans
         // are complete. Note: should do this after enriching because otherwise Fotema won't
@@ -645,42 +635,21 @@ impl Bootstrap {
             })
     }
 
-    fn build_photo_enrich_task(
+    fn build_metadata_enrich_task(
         deps: &TaskDeps,
         sender: &ComponentSender<Self>,
-    ) -> WorkerController<PhotoEnrichTask> {
-        PhotoEnrichTask::builder()
+    ) -> WorkerController<MetadataEnrichTask> {
+        MetadataEnrichTask::builder()
             .detach_worker((
                 deps.stop.clone(),
                 deps.photo_repo.clone(),
-                deps.progress_monitor.clone(),
-            ))
-            .forward(sender.input_sender(), |msg| match msg {
-                PhotoEnrichTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::EnrichPhoto)
-                }
-                PhotoEnrichTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::EnrichPhoto, Some(count))
-                }
-            })
-    }
-
-    fn build_video_enrich_task(
-        deps: &TaskDeps,
-        sender: &ComponentSender<Self>,
-    ) -> WorkerController<VideoEnrichTask> {
-        VideoEnrichTask::builder()
-            .detach_worker((
-                deps.stop.clone(),
                 deps.video_repo.clone(),
                 deps.progress_monitor.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
-                VideoEnrichTaskOutput::Started => {
-                    BootstrapInput::TaskStarted(TaskName::EnrichVideo)
-                }
-                VideoEnrichTaskOutput::Completed(count) => {
-                    BootstrapInput::TaskCompleted(TaskName::EnrichVideo, Some(count))
+                MetadataEnrichTaskOutput::Started => BootstrapInput::TaskStarted(TaskName::Enrich),
+                MetadataEnrichTaskOutput::Completed(count) => {
+                    BootstrapInput::TaskCompleted(TaskName::Enrich, Some(count))
                 }
             })
     }
