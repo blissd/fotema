@@ -160,8 +160,6 @@ prefs-views-selfies = Selfies
 
 ## Progress bar for background tasks
 
-# Extracting details from photo EXIF data
-# Extracting details from video container metadata
 # Generating thumbnails from photos
 progress-thumbnails-photos = Foto-Miniaturansichten werden erstellt.
 # Generating thumbnails from videos

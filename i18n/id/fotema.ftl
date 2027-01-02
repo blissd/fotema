@@ -83,10 +83,6 @@ infobar-audio-codec = Audio Codec
 # Title of preferences dialog
 prefs-title = Preferensi
 # Progress bar for background tasks
-# Extracting details from photo EXIF data
-# Progress bar for background tasks
-# Extracting details from video container metadata
-# Progress bar for background tasks
 # Generating thumbnails from photos
 progress-thumbnails-photos = Membuat gambar mini foto.
 # Progress bar for background tasks

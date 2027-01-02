@@ -158,8 +158,6 @@ prefs-views-selfies = सेल्फी
 
 ## Progress bar for background tasks
 
-# Extracting details from photo EXIF data
-# Extracting details from video container metadata
 # Generating thumbnails from photos
 progress-thumbnails-photos = फोटो थंबनेल उत्पन्न किया जा रहा है।
 # Generating thumbnails from videos

@@ -27,10 +27,6 @@ prefs-views-selfies = Selfies
 prefs-views-section = Zijpaneelsecties
     .description = Toon of verberg zijpaneelsecties
 # Progress bar for background tasks
-# Extracting details from photo EXIF data
-# Progress bar for background tasks
-# Extracting details from video container metadata
-# Progress bar for background tasks
 # Generating thumbnails from photos
 progress-thumbnails-photos = Bezig met maken van fotominiaturen…
 # Progress bar for background tasks

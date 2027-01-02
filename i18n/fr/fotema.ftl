@@ -77,10 +77,6 @@ infobar-audio-codec = Codec audio
 # Width and height of photo or video.
 infobar-dimensions = Dimensions
 # Progress bar for background tasks
-# Extracting details from photo EXIF data
-# Progress bar for background tasks
-# Extracting details from video container metadata
-# Progress bar for background tasks
 # Transcoding videos to a compatible format
 progress-convert-videos = Conversion des vidéos.
 # Notification banner for background tasks

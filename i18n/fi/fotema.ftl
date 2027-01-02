@@ -193,8 +193,6 @@ prefs-title = Asetukset
 # Photo/Video Information Sidebar
 # File modification timestamp from image or video embedded metadata.
 infobar-originally-modified = Muokattu alun perin
-# Progress bar for background tasks
-# Extracting details from photo EXIF data
 # Preferences
 # Selfies page enabled or disabled.
 # Attributes:
@@ -202,7 +200,6 @@ infobar-originally-modified = Muokattu alun perin
 prefs-views-selfies = Selfiet
     .subtitle = Näyttää erillisen näkymän iOS-laitteilla otetuista selfieistä. Käynnistä { -app-name } uudelleen, jotta muutos tulee voimaan.
 # Progress bar for background tasks
-# Extracting details from video container metadata
 # Progress bar for background tasks
 # Generating thumbnails from videos
 progress-thumbnails-videos = Luodaan videon pikkukuvia.

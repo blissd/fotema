@@ -122,8 +122,6 @@ viewer-skip-forward-10-seconds =
 # File modification timestamp from image or video embedded metadata.
 infobar-originally-modified = Opprinnelig endret
 # Progress bar for background tasks
-# Extracting details from photo EXIF data
-# Progress bar for background tasks
 # Not doing any background work
 progress-idle = Ledig.
 # Notification banner for background tasks
@@ -185,8 +183,6 @@ prefs-views-section = Visninger
 #   .subtitle - Description of toggle button action action.
 prefs-views-selfies = Selvportretter
     .subtitle = Viser en egen visning for selvportrett tatt på iOS-enheter. Start  { -app-name } igjen for å bruke.
-# Progress bar for background tasks
-# Extracting details from video container metadata
 # Progress bar for background tasks
 # Generating thumbnails from videos
 progress-thumbnails-videos = Genererer video-miniatyrbilder …

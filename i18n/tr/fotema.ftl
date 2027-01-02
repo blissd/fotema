@@ -158,8 +158,6 @@ prefs-views-selfies = Özçekimler
 
 ## Progress bar for background tasks
 
-# Extracting details from photo EXIF data
-# Extracting details from video container metadata
 # Generating thumbnails from photos
 progress-thumbnails-photos = Fotoğraf küçük resimleri oluşturuluyor.
 # Generating thumbnails from videos
