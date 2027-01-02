@@ -18,7 +18,7 @@ use relm4::shared_state::Reducer;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use crate::app::components::progress_monitor::{
     MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
@@ -72,7 +72,7 @@ impl MetadataEnrichTask {
         let videos = video_repo.find_need_metadata_update()?;
 
         let count = photos.len() + videos.len();
-        info!("Found {} items as candidates for enriching", count);
+        debug!("Found {} items as candidates for enriching", count);
 
         // Short-circuit before sending progress messages to stop
         // banner from appearing and disappearing.
@@ -166,7 +166,7 @@ impl Worker for MetadataEnrichTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             MetadataEnrichTaskInput::Start => {
-                info!("Enriching metadata...");
+                debug!("Enriching metadata...");
                 let photo_repo = self.photo_repo.clone();
                 let video_repo = self.video_repo.clone();
                 let stop = self.stop.clone();

@@ -82,7 +82,6 @@ impl SimpleAsyncComponent for Onboard {
     async fn update(&mut self, msg: Self::Input, sender: AsyncComponentSender<Self>) {
         match msg {
             OnboardInput::ChooseDirectory => {
-                info!("Presenting directory chooser");
                 if let Some(root) = gtk::Widget::root(self.root.widget_ref()) {
                     let identifier = WindowIdentifier::from_native(&root).await;
                     let request = OpenFileRequest::default()
@@ -93,7 +92,6 @@ impl SimpleAsyncComponent for Onboard {
 
                     match request.send().await.and_then(|r| r.response()) {
                         Ok(files) => {
-                            info!("Open: {:?}", files);
                             let Some(dir) = files.uris().first().and_then(|uri| {
                                 glib::Uri::parse(uri.as_str(), glib::UriFlags::NONE)
                                     .map(|glib_uri| PathBuf::from(glib_uri.path()))

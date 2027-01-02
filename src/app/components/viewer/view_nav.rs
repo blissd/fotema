@@ -27,7 +27,7 @@ use fotema_core::VisualId;
 use fotema_core::people;
 use std::sync::Arc;
 
-use tracing::{debug, error, info};
+use tracing::error;
 
 // FIXME does the faces menu definition and action handling belong here?
 // Maybe it belongs in view_one.rs or in face_thumbnails.rs?
@@ -439,7 +439,6 @@ impl SimpleAsyncComponent for ViewNav {
                     .for_each(|page| page.emit(ViewOneInput::Hidden));
             }
             ViewNavInput::View(visual_id, album_filter) => {
-                info!("Showing item for {}", visual_id);
                 while self.carousel.n_pages() > 0 {
                     self.carousel.remove(&self.carousel.nth_page(0));
                 }
@@ -522,29 +521,17 @@ impl SimpleAsyncComponent for ViewNav {
                         self.carousel_last_page_index = 1;
                     }
 
-                    debug!("Page index after = {}", self.carousel_last_page_index);
-
                     self.events_to_suppress_count = (carousel_position_before
                         - i32::try_from(self.carousel_last_page_index).unwrap_or_default())
                     .unsigned_abs();
-                    debug!(
-                        "Events to suppress count = {}",
-                        self.events_to_suppress_count
-                    );
 
                     self.carousel_pages[self.carousel_last_page_index as usize]
                         .emit(ViewOneInput::View);
                 }
             }
             ViewNavInput::SwipeTo(page_index) => {
-                debug!("Swiped to {}", page_index);
-
                 if self.events_to_suppress_count > 0 {
                     self.events_to_suppress_count -= 1;
-                    debug!(
-                        "Suppressed an event. {} events remaining to suppress.",
-                        self.events_to_suppress_count
-                    );
                     return;
                 }
 
@@ -553,21 +540,12 @@ impl SimpleAsyncComponent for ViewNav {
                     return;
                 };
 
-                debug!(
-                    "len={}, pre index={}, pos={}",
-                    self.album.len(),
-                    index,
-                    self.carousel.position()
-                );
-
                 // View the page swiped to, and hide the others.
                 // This will play/stop videos as appropriate.
                 for (i, page) in self.carousel_pages.iter().enumerate() {
                     if i == page_index as usize {
-                        debug!("Viewing page at index {}", i);
                         page.emit(ViewOneInput::View);
                     } else {
-                        debug!("Hiding page at index {}", i);
                         page.emit(ViewOneInput::Hidden);
                     }
                 }
@@ -595,7 +573,6 @@ impl SimpleAsyncComponent for ViewNav {
                 let page = self.carousel.nth_page(page_index);
 
                 if page == self.carousel.nth_page(1) {
-                    debug!("Swipe middle");
                     // If swiping from first or last element of album,
                     // then there is no rotation of carousel pages.
                     // Only index into album needs updating.
@@ -606,10 +583,8 @@ impl SimpleAsyncComponent for ViewNav {
                         index -= 1;
                     }
                 } else if page == self.carousel.nth_page(0) && index > 0 {
-                    debug!("Swiped left");
                     //if self.carousel_last_page_index != page_index {
                     if index > 1 {
-                        debug!("Rotating right");
                         self.carousel_pages.rotate_right(1);
                         self.carousel.reorder(self.carousel_pages[0].widget(), 0);
                     }
@@ -623,10 +598,8 @@ impl SimpleAsyncComponent for ViewNav {
                             .emit(ViewOneInput::Load(self.album[index - 1].clone()));
                     }
                 } else if page == self.carousel.nth_page(2) && index < self.album.len() - 1 {
-                    debug!("Swiped right");
                     // If swiping to last item, then no rotation necessary.
                     if index < self.album.len() - 2 {
-                        debug!("Rotating left");
                         self.carousel_pages.rotate_left(1);
                         self.carousel.reorder(self.carousel_pages[2].widget(), 2);
                     }
@@ -650,7 +623,6 @@ impl SimpleAsyncComponent for ViewNav {
                     && index > 1
                     && index < self.album.len() - 1
                 {
-                    debug!("Repositioning to middle");
                     self.carousel
                         .scroll_to(self.carousel_pages[1].widget(), false);
                 }
@@ -658,13 +630,6 @@ impl SimpleAsyncComponent for ViewNav {
                 assert_eq!(self.carousel_pages[0].widget(), &self.carousel.nth_page(0));
                 assert_eq!(self.carousel_pages[1].widget(), &self.carousel.nth_page(1));
                 assert_eq!(self.carousel_pages[2].widget(), &self.carousel.nth_page(2));
-
-                debug!(
-                    "len={}, post index={}, pos={}",
-                    self.album.len(),
-                    index,
-                    self.carousel.position()
-                );
 
                 self.album_index = Some(index);
                 self.carousel_last_page_index = page_index;
@@ -684,7 +649,6 @@ impl SimpleAsyncComponent for ViewNav {
                 self.view_info.emit(ViewInfoInput::FileOnly(visual_id));
             }
             ViewNavInput::TranscodeAll => {
-                info!("Transcode all");
                 // FIXME refactor to remove message forwarding.
                 // ViewOne should send straight to transcoder.
                 let _ = sender.output(ViewNavOutput::TranscodeAll);
@@ -729,8 +693,6 @@ impl SimpleAsyncComponent for ViewNav {
 
                 let visual = &self.album[index];
 
-                info!("Restoring unknown faces for {}", visual.visual_id);
-
                 if let Some(picture_id) = visual.picture_id
                     && let Err(e) = self.people_repo.restore_ignored_faces(picture_id)
                 {
@@ -747,8 +709,6 @@ impl SimpleAsyncComponent for ViewNav {
                 if index == 0 {
                     return;
                 }
-
-                info!("Ignoring unknown faces");
 
                 let visual = &self.album[index];
                 if let Some(picture_id) = visual.picture_id

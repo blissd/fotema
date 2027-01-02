@@ -26,8 +26,6 @@ use crate::app::components::albums::grid_item::{GridItemConfig, ThumbnailGridIte
 use crate::app::components::albums::grid_item::{NARROW_EDGE_LENGTH, WIDE_EDGE_LENGTH};
 use crate::app::components::albums::thumbnail_grid;
 
-use tracing::{Level, event, info};
-
 #[derive(Debug)]
 pub enum FoldersAlbumInput {
     Activate,
@@ -142,9 +140,7 @@ impl SimpleComponent for FoldersAlbum {
 
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
-            FoldersAlbumInput::Noop => {
-                info!("No-op received... so doing nothing. As expected :-/");
-            }
+            FoldersAlbumInput::Noop => {}
             FoldersAlbumInput::Activate => {
                 *self.active_view.write() = ViewName::Folders;
                 if self.photo_grid.is_empty() {
@@ -154,18 +150,15 @@ impl SimpleComponent for FoldersAlbum {
             }
             FoldersAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Folders {
-                    info!("Folders view is active so refreshing");
                     self.refresh();
 
                     // Work-around to make grid appear.
                     sender.input(FoldersAlbumInput::Noop);
                 } else {
-                    info!("Folders view is inactive so clearing");
                     self.photo_grid.clear();
                 }
             }
             FoldersAlbumInput::FolderSelected(index) => {
-                event!(Level::DEBUG, "Folder selected index: {}", index);
                 if let Some(item) = self.photo_grid.get_visible(index) {
                     let item = item.borrow();
                     let _ = sender.output(FoldersAlbumOutput::FolderSelected(

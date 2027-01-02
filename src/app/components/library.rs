@@ -159,9 +159,7 @@ impl SimpleComponent for Library {
 
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
-            LibraryInput::Ignore => {
-                // info!("Intentionally ignoring a message");
-            }
+            LibraryInput::Ignore => {}
             LibraryInput::Activate => {
                 let child_name = self
                     .stack

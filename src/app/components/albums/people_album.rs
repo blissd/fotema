@@ -23,8 +23,6 @@ use crate::app::SettingsState;
 use crate::app::ViewName;
 use crate::fl;
 
-use tracing::{debug, info};
-
 const NARROW_EDGE_LENGTH: i32 = 170;
 const WIDE_EDGE_LENGTH: i32 = 200;
 
@@ -229,15 +227,12 @@ impl SimpleComponent for PeopleAlbum {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PeopleAlbumInput::Activate => {
-                info!("Activating people view");
                 *self.active_view.write() = ViewName::People;
                 self.refresh();
             }
             PeopleAlbumInput::Selected(index) => {
-                debug!("Person selected index: {}", index);
                 if let Some(item) = self.photo_grid.get_visible(index) {
                     let item = item.borrow();
-                    debug!("Person selected item: {}", item.person.person_id);
                     //let picture_ids = self.repo.find_pictures_for_person(item.person.person_id).unwrap_or(vec![]);
 
                     let _ = sender.output(PeopleAlbumOutput::Selected(item.person.clone()));

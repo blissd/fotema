@@ -12,7 +12,7 @@ use fotema_core::FaceId;
 use fotema_core::PersonId;
 use fotema_core::people;
 
-use tracing::{debug, error};
+use tracing::error;
 
 use std::path::PathBuf;
 
@@ -108,7 +108,6 @@ impl SimpleAsyncComponent for PersonSelect {
         {
             let people_list2 = people_list.clone();
             people_list.connect_row_activated(move |_, row| {
-                debug!("activated = {:?}", row);
                 if let Some(index) = people_list2.index_of_child(row) {
                     if index >= 0 {
                         // index is non-negative just above, so `as usize`
@@ -122,9 +121,7 @@ impl SimpleAsyncComponent for PersonSelect {
             });
         }
 
-        people_list.connect_row_selected(|_, row| {
-            debug!("selected = {:?}", row);
-        });
+        people_list.connect_row_selected(|_, _row| {});
 
         let widgets = view_output!();
 
@@ -143,8 +140,6 @@ impl SimpleAsyncComponent for PersonSelect {
     async fn update(&mut self, msg: Self::Input, sender: AsyncComponentSender<Self>) {
         match msg {
             PersonSelectInput::Activate(face_id, thumbnail) => {
-                debug!("Activate for face {}", face_id);
-
                 self.people_list.remove_all();
                 self.all_people.clear();
                 self.face_name.set_text("");
@@ -153,7 +148,6 @@ impl SimpleAsyncComponent for PersonSelect {
                 {
                     let sender = sender.clone();
                     self.face_name.connect_activate(move |_| {
-                        debug!("Face name entry activated.");
                         sender.input(PersonSelectInput::NewPerson);
                     });
                 }
@@ -190,11 +184,10 @@ impl SimpleAsyncComponent for PersonSelect {
                 }
             }
             PersonSelectInput::Associate(person_id) => {
-                if let Some(face_id) = self.face_id {
-                    debug!("Associating face {} with person {}", face_id, person_id);
-                    if let Err(e) = self.people_repo.mark_as_person(face_id, person_id) {
-                        error!("Failed associating face with person: {:?}", e);
-                    }
+                if let Some(face_id) = self.face_id
+                    && let Err(e) = self.people_repo.mark_as_person(face_id, person_id)
+                {
+                    error!("Failed associating face with person: {:?}", e);
                 }
                 self.people_list.remove_all();
                 self.all_people.clear();
@@ -203,14 +196,9 @@ impl SimpleAsyncComponent for PersonSelect {
             PersonSelectInput::AssociateByIndex(person_id_index) => {
                 if let (Some(face_id), Some(person_id)) =
                     (self.face_id, self.all_people.get(person_id_index))
+                    && let Err(e) = self.people_repo.mark_as_person(face_id, *person_id)
                 {
-                    debug!(
-                        "Associating face {} with person {} by idnex",
-                        face_id, person_id
-                    );
-                    if let Err(e) = self.people_repo.mark_as_person(face_id, *person_id) {
-                        error!("Failed associating face with person: {:?}", e);
-                    }
+                    error!("Failed associating face with person: {:?}", e);
                 }
                 self.people_list.remove_all();
                 self.all_people.clear();
@@ -218,7 +206,6 @@ impl SimpleAsyncComponent for PersonSelect {
             }
             PersonSelectInput::NewPerson => {
                 if let Some(face_id) = self.face_id {
-                    debug!("Face {} is a new person", face_id);
                     let name = self.face_name.text().to_string();
                     if let Err(e) = self.people_repo.add_person(face_id, &name) {
                         error!("Failed adding new person: {:?}", e);

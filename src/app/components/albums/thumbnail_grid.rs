@@ -36,7 +36,6 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-use tracing::trace;
 
 const SETTLE_MILLIS: u64 = 250;
 
@@ -581,10 +580,6 @@ fn visible_window(
     // Cheap: has_thumbnail skips anything already generated.
     let first_index = first_index.saturating_sub(screen_items);
     let last_index = last_index.clamp(first_index + 1, len);
-    trace!(
-        "visible_window: start={} height={} upper={} step={} indexes=({}, {}) len={}",
-        start, height, upper, step, first_index, last_index, len
-    );
     // Viewport center as a fractional item index, for distance-based
     // prioritization in the background task.
     let center = (start + height / 2.0) / step;

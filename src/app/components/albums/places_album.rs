@@ -15,7 +15,7 @@ use relm4::gtk::prelude::FrameExt;
 use relm4::gtk::prelude::WidgetExt;
 use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
 
-use tracing::{debug, error, info};
+use tracing::{error, info};
 
 use crate::adaptive;
 use crate::app::ActiveView;
@@ -238,10 +238,8 @@ impl SimpleComponent for PlacesAlbum {
             }
             PlacesAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Places {
-                    info!("Places view is active so refreshing");
                     self.refresh(&sender);
                 } else {
-                    info!("Places view is inactive so clearing");
                     self.marker_layer.remove_all();
                     self.pins.clear();
                     self.displayed.clear();
@@ -256,7 +254,6 @@ impl SimpleComponent for PlacesAlbum {
             }
             PlacesAlbumInput::Zoom => {
                 let zoom_level = self.viewport.zoom_level();
-                debug!("zoom level = {}", zoom_level);
                 self.update_on_zoom(PlacesAlbum::zoom_to_resolution(zoom_level));
                 // a zoom is also a move
                 self.update_on_move(&sender);
@@ -315,11 +312,6 @@ impl PlacesAlbum {
         // When the resolution changes the set of cells on the map changes
         // and the thumbnails and counts change.
 
-        debug!(
-            "Resolution zoomed from {} to {}",
-            self.resolution, resolution
-        );
-
         self.resolution = resolution;
 
         let data = self.state.read();
@@ -374,17 +366,11 @@ impl PlacesAlbum {
 
         // When the centre cell changes then the set of visible cells changes.
         // Some new cells will become visible, and other cells will no longer be visible.
-        debug!(
-            "Centre cell moved from {} to {}",
-            self.centre_cell, centre_cell
-        );
-
         self.centre_cell = centre_cell;
 
         // Get neighbouring cells. Hopefully enough to fully cover the map,
         // but not so many that the UI stutters.
         let nearby = centre_cell.grid_disk::<Vec<_>>(5);
-        debug!("{} cells near centre", nearby.len());
 
         // WARNING reusing the marker layer by removing all markers and then adding new ones
         // would result in crashes (without any stack traces or logging) when viewing some images.
@@ -438,12 +424,6 @@ impl PlacesAlbum {
 
                 self.marker_layer.add_marker(&marker);
             });
-
-        info!("{} cells on map", self.cells.len());
-        info!(
-            "{} thumbnails added to the map",
-            self.marker_layer.markers().len()
-        );
 
         // Thumbnails for the new pins may need generating. Debounce so a
         // drag doesn't send a request per move event.
@@ -539,7 +519,6 @@ impl PlacesAlbum {
 
         if let Some(most_recent) = data.iter().max_by(|x, y| x.ordering_ts.cmp(&y.ordering_ts)) {
             let location = most_recent.location.expect("must have location");
-            info!("Centreing on most recent location at {}", location);
             let map = self.map.map().expect("must have map");
             map.center_on(location.lat(), location.lng());
         }
@@ -613,12 +592,10 @@ impl PlacesAlbum {
             let resolution = self.resolution;
             click.connect_released(move |_click, _, _, _| {
                 if count > 1 {
-                    info!("Viewing album containing: {}", visual.visual_id);
                     if let Some(cell_index) = visual.location.map(|loc| loc.to_cell(resolution)) {
                         let _ = sender.output(PlacesAlbumOutput::GeographicArea(cell_index));
                     }
                 } else {
-                    info!("Viewing item: {}", visual.visual_id);
                     let _ = sender.output(PlacesAlbumOutput::View(visual.visual_id.clone()));
                 }
             });

@@ -4,7 +4,7 @@
 
 use super::Repository;
 use anyhow::Result;
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use super::model::MigratedFace;
 use crate::FlatpakPathBuf;
@@ -67,7 +67,7 @@ impl Migrate {
                 .library_dir_base_path
                 .host_path
                 .join(f.picture_relative_path);
-            info!(
+            debug!(
                 "Migrating face detection and recognition files for {:?}",
                 picture_path
             );

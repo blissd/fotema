@@ -41,7 +41,7 @@ impl VideoCleanTask {
         // Scrub vids from database if they no longer exist on the file system.
         let vids: Vec<fotema_core::video::model::Video> = self.repo.all()?;
 
-        info!("Found {} videos as candidates for cleaning", vids.len());
+        debug!("Found {} videos as candidates for cleaning", vids.len());
 
         let count = vids.par_iter().filter(|v| !v.path.exists()).count();
 
@@ -77,7 +77,7 @@ impl VideoCleanTask {
                     if let Err(e) = result {
                         error!("Failed remove {}: {:?}", vid.video_id, e);
                     } else {
-                        info!("Removed {}", vid.video_id);
+                        debug!("Removed {}", vid.video_id);
                     }
                 }
             });
@@ -108,7 +108,7 @@ impl Worker for VideoCleanTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             VideoCleanTaskInput::Start => {
-                info!("Cleaning videos...");
+                debug!("Cleaning videos...");
 
                 if let Err(e) = self.cleanup(&sender) {
                     error!("Failed to clean videos: {}", e);

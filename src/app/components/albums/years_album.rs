@@ -15,8 +15,6 @@ use relm4::gtk::prelude::WidgetExt;
 use relm4::prelude::{ComponentParts, ComponentSender, SimpleComponent};
 use relm4::typed_view::grid::TypedGridView;
 
-use tracing::info;
-
 use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::AlbumSort;
@@ -150,10 +148,8 @@ impl SimpleComponent for YearsAlbum {
             }
             YearsAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Year {
-                    info!("Year view is active so refreshing");
                     self.refresh();
                 } else {
-                    info!("Year is inactive so clearing");
                     self.photo_grid.clear();
                 }
             }
@@ -171,7 +167,6 @@ impl SimpleComponent for YearsAlbum {
             }
             YearsAlbumInput::Sort(sort) => {
                 if self.sort != sort {
-                    info!("Sort order is now {:?}", sort);
                     self.sort = sort;
                     sender.input(YearsAlbumInput::Refresh);
                 }

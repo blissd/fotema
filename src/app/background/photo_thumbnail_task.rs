@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::result::Result::Ok;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use std::panic;
 
@@ -84,7 +84,7 @@ impl PhotoThumbnailTask {
         unprocessed.reverse();
 
         let count = unprocessed.len();
-        info!("Found {} photos to generate thumbnails for", count);
+        debug!("Found {} photos to generate thumbnails for", count);
 
         // Short-circuit before sending progress messages to stop
         // banner from appearing and disappearing.
@@ -174,7 +174,7 @@ impl Worker for PhotoThumbnailTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PhotoThumbnailTaskInput::Start => {
-                info!("Generating photo thumbnails...");
+                debug!("Generating photo thumbnails...");
                 let stop = self.stop.clone();
                 let repo = self.repo.clone();
                 let thumbnails_path = self.thumbnails_path.clone();
