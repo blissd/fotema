@@ -35,7 +35,7 @@ jobs:
             git log -1 --format=%B "$c" > "$msg"
             if ! .prek-hooks/check-dco "$msg"; then
               echo "::error::Commit $c is missing a Signed-off-by trailer (DCO)."
-              echo "Sign off with 'git commit -s', or amend with 'git commit --amend --no-edit -s'."
+              echo "check-dco: remedy: sign off with 'git commit -s', or amend with 'git commit --amend --no-edit -s'."
               rc=1
             fi
             rm -f "$msg"
