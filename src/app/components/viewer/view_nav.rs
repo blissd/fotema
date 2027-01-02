@@ -98,6 +98,12 @@ pub enum ViewNavInput {
 #[derive(Debug)]
 pub enum ViewNavOutput {
     TranscodeAll,
+
+    /// The user dismissed the viewer. Will be emitted by the close button and
+    /// the swiper's down-swipe once the custom swiper widget lands; the
+    /// viewer is currently dismissed from the window layer instead.
+    #[allow(dead_code)]
+    Close,
 }
 
 pub struct ViewNav {
@@ -176,7 +182,18 @@ impl SimpleAsyncComponent for ViewNav {
 
     view! {
         adw::ToolbarView {
+            add_css_class: "viewer-root",
+
             add_top_bar = &adw::HeaderBar {
+                pack_start = &gtk::Button {
+                    set_icon_name: "go-previous-symbolic",
+                    set_tooltip_text: Some(&fl!("viewer-back", "tooltip")),
+                    add_css_class: "osd",
+                    connect_clicked[sender] => move |_| {
+                        let _ = sender.output(ViewNavOutput::Close);
+                    },
+                },
+
                 pack_end = &gtk::Box {
                     set_orientation: gtk::Orientation::Horizontal,
 
