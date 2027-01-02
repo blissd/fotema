@@ -71,7 +71,10 @@ hooks = [
   {
     id = "conventional-pre-commit",
     name = "conventional-commits",
-    stages = ["commit-msg"]
+    stages = ["commit-msg"],
+    # Keep in sync with task_types in .github/workflows/pr-conventional-commits.yaml,
+    # which enforces the same list on PR titles.
+    args = ["feat", "fix", "docs", "test", "ci", "refactor", "perf", "chore", "revert"]
   }
 ]
 

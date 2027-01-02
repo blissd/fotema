@@ -17,6 +17,8 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      # Keep in sync with the args of the conventional-pre-commit hook in prek.toml,
+      # which enforces the same list on individual commit messages locally.
       - name: PR title conventional commit check
         uses:  ytanikin/pr-conventional-commits@639145d78959c53c43112365837e3abd21ed67c1 # 1.5.2
         with:
