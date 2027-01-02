@@ -10,7 +10,7 @@ use relm4::Worker;
 use relm4::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 #[derive(Debug)]
 pub enum LoadLibraryTaskInput {
@@ -48,7 +48,7 @@ impl Worker for LoadLibraryTask {
                 let _ = sender.output(LoadLibraryTaskOutput::Started);
 
                 if self.stale_or_empty() {
-                    info!("Library stale or empty so refreshing.");
+                    debug!("Library stale or empty so refreshing.");
                     let result = self.load();
 
                     if let Err(e) = result {

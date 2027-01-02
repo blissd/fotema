@@ -42,7 +42,7 @@ use anyhow::Result;
 
 use strum::{AsRefStr, FromRepr};
 
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 mod components;
 
@@ -627,7 +627,7 @@ impl SimpleAsyncComponent for App {
         let settings_state = SettingsState::new(relm4::SharedState::new());
         match App::load_settings().await {
             std::result::Result::Ok(settings) => {
-                info!("Loaded settings: {:?}", settings);
+                debug!("Loaded settings: {:?}", settings);
                 *settings_state.write() = settings;
             }
             Err(e) => error!("Failed loading settings: {}", e),
@@ -866,9 +866,7 @@ impl SimpleAsyncComponent for App {
                 }
             }
             AppMsg::Quit => main_application().quit(),
-            AppMsg::Ignore => {
-                // info!("Intentionally ignoring a message");
-            }
+            AppMsg::Ignore => {}
             AppMsg::SettingsChanged(settings) => {
                 if let Err(e) = App::save_settings(&settings) {
                     error!("Failed to save settings: {}", e);
@@ -931,22 +929,19 @@ impl SimpleAsyncComponent for App {
                 self.banner.set_revealed(false);
             }
             AppMsg::TranscodeAll => {
-                info!("Transcode all");
                 self.bootstrap.emit(BootstrapInput::TranscodeAll);
             }
             AppMsg::ScanPicturesForFaces => {
-                info!("Scan pictures for faces");
                 self.bootstrap.emit(BootstrapInput::ScanPicturesForFaces);
             }
             AppMsg::ProcessMotionPhotos => {
-                info!("Process motion photos");
                 self.bootstrap.emit(BootstrapInput::ProcessMotionPhotos);
             }
             AppMsg::StopBackgroundTasks => {
                 self.stop_background_tasks();
             }
             AppMsg::StoppingBackgroundTasks => {
-                info!("Background tasks are stopping.");
+                debug!("Background tasks are stopping.");
                 self.banner.set_button_label(None);
                 self.banner.set_title(&fl!("banner-stopping"));
             }
@@ -966,8 +961,6 @@ impl SimpleAsyncComponent for App {
 
 impl App {
     pub async fn load_settings() -> Result<Settings> {
-        info!("Loading settings");
-
         let gio_settings = gio::Settings::new(APP_ID);
 
         let pic_base_dir: PathBuf =
@@ -994,7 +987,6 @@ impl App {
     }
 
     pub fn save_settings(settings: &Settings) -> Result<()> {
-        info!("Saving settings");
         let gio_settings = gio::Settings::new(APP_ID);
         gio_settings.set_boolean("show-selfies", settings.show_selfies)?;
         gio_settings.set_boolean("process-motion-photos", settings.process_motion_photos)?;
@@ -1035,7 +1027,6 @@ impl App {
     /// Sets the banner's stop button and title, then tells the bootstrap
     /// component to stop all background tasks.
     fn stop_background_tasks(&self) {
-        info!("Stop all background tasks");
         self.banner.set_button_label(None);
         self.banner.set_title(&fl!("banner-stopping"));
         self.bootstrap.emit(BootstrapInput::Stop);
@@ -1083,7 +1074,6 @@ impl App {
 
     /// Shows a person's album and navigates to it.
     fn show_person_album(&self, person: people::model::Person) {
-        info!("Viewing person: {}", person.person_id);
         self.person_album.emit(PersonAlbumInput::Activate);
         self.person_album.emit(PersonAlbumInput::View(person));
         self.picture_navigation_view.push_by_tag("person_album");

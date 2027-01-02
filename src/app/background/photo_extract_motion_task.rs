@@ -10,7 +10,7 @@ use relm4::prelude::*;
 use std::result::Result::Ok;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use crate::app::components::progress_monitor::{
     MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
@@ -62,7 +62,7 @@ impl PhotoExtractMotionTask {
             .collect();
 
         let count = unprocessed.len();
-        info!(
+        debug!(
             "Found {} photos as candidates for extracting motion photo videos",
             count
         );
@@ -152,7 +152,7 @@ impl Worker for PhotoExtractMotionTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PhotoExtractMotionTaskInput::Start => {
-                info!("Extracting motion photos...");
+                debug!("Extracting motion photos...");
                 let stop = self.stop.clone();
                 let repo = self.repo.clone();
                 let extractor = self.extractor.clone();

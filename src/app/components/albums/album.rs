@@ -24,8 +24,6 @@ use crate::app::adaptive;
 use crate::app::background::thumbnail_state::ThumbnailState;
 use crate::app::components::albums::thumbnail_grid;
 
-use tracing::{debug, info};
-
 #[derive(Debug)]
 pub enum AlbumInput {
     /// Album is visible
@@ -176,10 +174,8 @@ impl SimpleComponent for Album {
             }
             AlbumInput::Refresh => {
                 if *self.active_view.read() == self.view_name {
-                    info!("{:?} view is active so refreshing", self.view_name);
                     self.refresh();
                 } else {
-                    info!("{:?} view is inactive so clearing", self.view_name);
                     self.photo_grid.clear();
                 }
             }
@@ -190,7 +186,6 @@ impl SimpleComponent for Album {
             }
             AlbumInput::Sort(sort) => {
                 if self.sort != sort {
-                    info!("Sort order is now {:?}", sort);
                     self.sort = sort;
                     sender.input(AlbumInput::Refresh);
                 }
@@ -201,16 +196,13 @@ impl SimpleComponent for Album {
                 if let Some(item) = self.photo_grid.get_visible(index) {
                     let item = item.borrow();
                     let visual_id = item.visual().visual_id.clone();
-                    debug!("index {} has visual_id {}", index, visual_id);
                     let _ = sender.output(AlbumOutput::Selected(visual_id, self.filter.clone()));
                 }
             }
             AlbumInput::GoToMonth(ym) => {
-                info!("Showing for month: {}", ym);
                 let index_opt = self.photo_grid.find(|p| p.visual().year_month() == ym);
                 if let Some(index) = index_opt {
                     let flags = gtk::ListScrollFlags::SELECT;
-                    debug!("Scrolling to {}", index);
                     self.photo_grid.view.scroll_to(index, flags, None);
                 }
             }
@@ -276,8 +268,6 @@ impl Album {
 
         //self.photo_grid.add_filter(move |item| (self.photo_grid_filter)(&item.picture));
         self.photo_grid.extend_from_iter(all);
-
-        info!("{} items added to album", self.photo_grid.len());
 
         // NOTE person album will in effect overide scrolling to the end
         // by sending a ScrollToTop command.

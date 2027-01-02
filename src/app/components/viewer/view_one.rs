@@ -23,7 +23,7 @@ use crate::fl;
 
 use std::sync::Arc;
 
-use tracing::{Level, debug, event, info};
+use tracing::error;
 
 const TEN_SECS_IN_MICROS: i64 = 10_000_000;
 const FIFTEEN_SECS_IN_MICROS: i64 = 15_000_000;
@@ -351,8 +351,6 @@ impl SimpleAsyncComponent for ViewOne {
     async fn update(&mut self, msg: Self::Input, sender: AsyncComponentSender<Self>) {
         match msg {
             ViewOneInput::Load(visual) => {
-                info!("Load visual {}", visual.visual_id);
-
                 if !self.prepare_load(&visual) {
                     return;
                 }
@@ -365,8 +363,6 @@ impl SimpleAsyncComponent for ViewOne {
                 }
             }
             ViewOneInput::View => {
-                info!("View");
-
                 let Some(visual_id) = self.visual_id.as_ref() else {
                     return;
                 };
@@ -381,7 +377,6 @@ impl SimpleAsyncComponent for ViewOne {
                     }
                     Viewing::MotionPhoto | Viewing::Video => {
                         if let Some(video) = self.video.as_ref() {
-                            debug!("Playing video");
                             self.playback = Playback::Playing;
                             video.play();
                         }
@@ -397,7 +392,6 @@ impl SimpleAsyncComponent for ViewOne {
                 }
             }
             ViewOneInput::Hidden => {
-                info!("Hide");
                 Self::pause_on_hide(&mut self.playback, self.video.as_ref(), &sender);
             }
             ViewOneInput::VideoPrepared => {
@@ -450,7 +444,6 @@ impl SimpleAsyncComponent for ViewOne {
                 }
             }
             ViewOneInput::TranscodeAll => {
-                event!(Level::INFO, "Transcode all");
                 let _ = sender.output(ViewOneOutput::TranscodeAll);
             }
         }
@@ -504,7 +497,6 @@ impl ViewOne {
         sender: &AsyncComponentSender<Self>,
     ) {
         if let Some(video) = video {
-            debug!("Pausing video");
             if video.is_ended() {
                 video.seek(0);
 
@@ -610,7 +602,7 @@ impl ViewOne {
         let image = loader.load().await;
 
         let Ok(mut image) = image else {
-            event!(Level::ERROR, "Failed loading image: {:?}", image);
+            error!("Failed loading image: {:?}", image);
             self.viewing = Viewing::Error;
             self.broken = Broken::Failed;
             return;
@@ -618,7 +610,7 @@ impl ViewOne {
 
         let frame = image.next_frame().await;
         let Ok(frame) = frame else {
-            event!(Level::ERROR, "Failed getting image frame: {:?}", frame);
+            error!("Failed getting image frame: {:?}", frame);
             self.viewing = Viewing::Error;
             self.broken = Broken::Failed;
             return;
@@ -663,11 +655,8 @@ impl ViewOne {
             .or_else(|| visual.motion_photo_video_path.clone())
             .expect("must have video path");
 
-        debug!("Video path is: {:?}", video_path);
-
         let video = gtk::MediaFile::for_filename(video_path);
         if visual.is_motion_photo() {
-            debug!("Is a motion photo");
             self.viewing = Viewing::MotionPhoto;
 
             self.playback = Playback::Playing;

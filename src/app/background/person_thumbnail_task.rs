@@ -13,7 +13,7 @@ use relm4::prelude::*;
 use std::result::Result::Ok;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use fotema_core::people::PersonThumbnailer;
 
@@ -76,7 +76,7 @@ impl PersonThumbnailTask {
             .collect();
 
         let count = unprocessed.len();
-        info!("Found {} people to generate thumbnails for", count);
+        debug!("Found {} people to generate thumbnails for", count);
 
         // Short-circuit before sending progress messages to stop
         // banner from appearing and disappearing.
@@ -149,7 +149,7 @@ impl Worker for PersonThumbnailTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PersonThumbnailTaskInput::Start => {
-                info!("Generating person thumbnails...");
+                debug!("Generating person thumbnails...");
                 let stop = self.stop.clone();
                 let repo = self.repo.clone();
                 let thumbnailer = self.thumbnailer.clone();

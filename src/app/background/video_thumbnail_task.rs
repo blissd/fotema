@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::result::Result::Ok;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use fotema_core::thumbnailify;
 use fotema_core::thumbnailify::ThumbnailSize;
@@ -82,7 +82,7 @@ impl VideoThumbnailTask {
         unprocessed.reverse();
 
         let count = unprocessed.len();
-        info!("Found {} videos to generate thumbnails for", count);
+        debug!("Found {} videos to generate thumbnails for", count);
 
         // Short-circuit before sending progress messages to stop
         // banner from appearing and disappearing.
@@ -167,7 +167,7 @@ impl Worker for VideoThumbnailTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             VideoThumbnailTaskInput::Start => {
-                info!("Generating video thumbnails...");
+                debug!("Generating video thumbnails...");
                 let stop = self.stop.clone();
                 let repo = self.repo.clone();
                 let thumbnails_path = self.thumbnails_path.clone();

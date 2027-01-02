@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::executor::block_on;
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use fotema_core::machine_learning::face_extractor::{FaceExtractor, FaceExtractorBuilder};
 use fotema_core::people;
@@ -121,7 +121,7 @@ impl PhotoDetectFacesTask {
         let start = std::time::Instant::now();
 
         let count = unprocessed.len();
-        info!("Found {} photos as candidates for face detection", count);
+        debug!("Found {} photos as candidates for face detection", count);
 
         // Short-circuit before sending progress messages to stop
         // banner from appearing and disappearing.
@@ -264,7 +264,7 @@ impl Worker for PhotoDetectFacesTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PhotoDetectFacesTaskInput::DetectForAllPictures => {
-                info!("Extracting faces for all pictures...");
+                debug!("Extracting faces for all pictures...");
                 let this = self.clone();
 
                 // Avoid runtime panic from calling block_on

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::result::Result::Ok;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use fotema_core::machine_learning::face_recognizer::FaceRecognizer;
 use fotema_core::people;
@@ -67,7 +67,7 @@ impl PhotoRecognizeFacesTask {
             .into_iter()
             .collect();
 
-        info!(
+        debug!(
             "Found {} people as candidates for face recognition",
             people.len()
         );
@@ -108,7 +108,7 @@ impl PhotoRecognizeFacesTask {
                 .for_each(|unknown_face| {
                     let is_match = recognizer.recognize(&unknown_face);
                     if let Ok(Some(person_id)) = is_match {
-                        info!(
+                        debug!(
                             "Face {} looks like person {}",
                             unknown_face.face_id, person_id
                         );
@@ -176,7 +176,7 @@ impl Worker for PhotoRecognizeFacesTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PhotoRecognizeFacesTaskInput::Start => {
-                info!("Recognizing photo faces...");
+                debug!("Recognizing photo faces...");
                 let this = self.clone();
 
                 // Avoid runtime panic from calling block_on

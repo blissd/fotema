@@ -28,7 +28,7 @@ use rust_faces::{
 
 use image::DynamicImage;
 use ort::environment::Environment;
-use tracing::{debug, error, info};
+use tracing::{debug, error};
 
 #[derive(Debug, Clone)]
 pub struct Rect {
@@ -164,7 +164,7 @@ impl FaceExtractorBuilder {
 impl FaceExtractor {
     /// Identify faces in a photo and return a vector of paths of extracted face images.
     pub async fn extract_faces(&mut self, candidate: &FaceDetectionCandidate) -> Result<Vec<Face>> {
-        info!("Detecting faces in {:?}", candidate.path.host_path);
+        debug!("Detecting faces in {:?}", candidate.path.host_path);
 
         let thumbnail_hash = candidate.thumbnail_hash();
 

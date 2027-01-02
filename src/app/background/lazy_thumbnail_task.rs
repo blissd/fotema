@@ -26,7 +26,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering as AtomicOrdering;
 use std::thread;
-use tracing::{debug, error, info, trace};
+use tracing::{debug, error, trace};
 
 use fotema_core::FlatpakPathBuf;
 use fotema_core::Visual;
@@ -231,7 +231,7 @@ impl Worker for LazyThumbnailTask {
                     .as_ref()
                     .is_none_or(|x| *x != library_base_dir) =>
             {
-                info!("Configuring lazy thumbnail task: {:?}", library_base_dir);
+                debug!("Configuring lazy thumbnail task: {:?}", library_base_dir);
 
                 if let Some((photo_repo, video_repo)) = self.configure_libraries(&library_base_dir)
                 {
@@ -286,7 +286,7 @@ impl Worker for LazyThumbnailTask {
                         self.pending.len()
                     );
                 } else {
-                    debug!(
+                    trace!(
                         "Ignoring thumbnail request for unknown visual: {:?}",
                         visual_id
                     );
@@ -511,7 +511,7 @@ impl LazyThumbnailTask {
         }
 
         if sent > 0 {
-            info!(
+            trace!(
                 "Scheduler handed {} thumbnail request(s) to workers (pending: {})",
                 sent,
                 self.pending.len()
@@ -564,11 +564,11 @@ impl Runner {
     // the scheduler drops its sender.
     #[allow(clippy::needless_pass_by_value)]
     pub fn run(&self, rx: crossbeam_channel::Receiver<Request>) {
-        info!("Lazy thumbnail runner started");
+        trace!("Lazy thumbnail runner started");
         while let Ok(request) = rx.recv() {
             self.execute(request);
         }
-        info!("Lazy thumbnail runner stopped");
+        trace!("Lazy thumbnail runner stopped");
     }
 
     fn execute(&self, request: Request) {
@@ -600,7 +600,7 @@ impl Runner {
         }
 
         let in_flight = self.in_flight.fetch_add(1, AtomicOrdering::Relaxed) + 1;
-        info!(
+        trace!(
             "Generating thumbnail for {:?} (in flight: {})",
             visual.visual_id, in_flight
         );
@@ -628,7 +628,7 @@ impl Runner {
         drop(outcome_guard);
 
         if let Ok(()) = outcome {
-            info!(
+            trace!(
                 "Thumbnail ready for {:?} (in flight: {})",
                 visual.visual_id,
                 self.in_flight.load(AtomicOrdering::Relaxed)
@@ -639,7 +639,7 @@ impl Runner {
                 .ready
                 .insert(visual.visual_id.clone());
         } else {
-            info!(
+            trace!(
                 "Thumbnail failed for {:?} (in flight: {})",
                 visual.visual_id,
                 self.in_flight.load(AtomicOrdering::Relaxed)

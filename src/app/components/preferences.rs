@@ -229,7 +229,6 @@ impl SimpleAsyncComponent for PreferencesDialog {
                 self.dialog.present(Some(&self.parent));
             }
             PreferencesInput::SettingsChanged(settings) => {
-                info!("Received update from settings shared state");
                 self.settings = settings;
 
                 let index = match self.settings.album_sort {
@@ -240,12 +239,10 @@ impl SimpleAsyncComponent for PreferencesDialog {
                 self.album_sort.set_selected(index);
             }
             PreferencesInput::UpdateShowSelfies(show_selfies) => {
-                info!("Update show selfies: {}", show_selfies);
                 self.settings.show_selfies = show_selfies;
                 *self.settings_state.write() = self.settings.clone();
             }
             PreferencesInput::UpdateProcessMotionPhotos(enable) => {
-                info!("Update process motion photos: {:?}", enable);
                 self.settings.process_motion_photos = enable;
                 *self.settings_state.write() = self.settings.clone();
                 if enable {
@@ -253,7 +250,6 @@ impl SimpleAsyncComponent for PreferencesDialog {
                 }
             }
             PreferencesInput::UpdateFaceDetectionMode(mode) => {
-                info!("Update face detection mode: {:?}", mode);
                 self.settings.face_detection_mode = mode;
                 *self.settings_state.write() = self.settings.clone();
                 if mode == FaceDetectionMode::On {
@@ -261,17 +257,14 @@ impl SimpleAsyncComponent for PreferencesDialog {
                 }
             }
             PreferencesInput::Sort(mode) => {
-                info!("Update album sort: {:?}", mode);
                 self.settings.album_sort = mode;
                 *self.settings_state.write() = self.settings.clone();
             }
             PreferencesInput::UpdateCleanDb(mode) => {
-                info!("Update clean db: {:?}", mode);
                 self.settings.should_db_clean = mode;
                 *self.settings_state.write() = self.settings.clone();
             }
             PreferencesInput::ChoosePicturesDir => {
-                info!("Presenting select pictures directory file chooser");
                 if let Some(root) = gtk::Widget::root(self.parent.widget_ref()) {
                     let identifier = WindowIdentifier::from_native(&root).await;
                     let request = OpenFileRequest::default()
@@ -282,7 +275,6 @@ impl SimpleAsyncComponent for PreferencesDialog {
 
                     match request.send().await.and_then(|r| r.response()) {
                         Ok(files) => {
-                            info!("Open: {:?}", files);
                             if !files.uris().is_empty() {
                                 let some_library_base_dir = files.uris().first().and_then(|uri| {
                                     glib::Uri::parse(uri.as_str(), glib::UriFlags::NONE)
@@ -290,27 +282,19 @@ impl SimpleAsyncComponent for PreferencesDialog {
                                         .ok()
                                 });
 
-                                if let Some(library_base_dir) = some_library_base_dir {
-                                    info!(
-                                        "User has chosen picture library at: {:?}",
-                                        library_base_dir
-                                    );
-                                    if self.settings.library_base_dir.sandbox_path
+                                if let Some(library_base_dir) = some_library_base_dir
+                                    && self.settings.library_base_dir.sandbox_path
                                         != library_base_dir
-                                    {
-                                        info!(
-                                            "New pictures base director is: {:?}",
-                                            library_base_dir
+                                {
+                                    info!("New pictures base directory is: {:?}", library_base_dir);
+                                    self.settings.library_base_dir =
+                                        host_path::host_path(&library_base_dir).await.unwrap_or(
+                                            FlatpakPathBuf::build(
+                                                &library_base_dir,
+                                                &library_base_dir,
+                                            ),
                                         );
-                                        self.settings.library_base_dir =
-                                            host_path::host_path(&library_base_dir)
-                                                .await
-                                                .unwrap_or(FlatpakPathBuf::build(
-                                                    &library_base_dir,
-                                                    &library_base_dir,
-                                                ));
-                                        *self.settings_state.write() = self.settings.clone();
-                                    }
+                                    *self.settings_state.write() = self.settings.clone();
                                 }
                             }
                         }

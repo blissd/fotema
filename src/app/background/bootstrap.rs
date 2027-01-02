@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use anyhow;
 
@@ -214,7 +214,6 @@ impl Controllers {
         // the app starts up.
         match msg {
             BootstrapInput::Start => {
-                info!("Start");
                 self.started_at = Some(Instant::now());
 
                 if let Ok(mut tasks) = self.pending_tasks.lock() {
@@ -228,23 +227,22 @@ impl Controllers {
                 }
             }
             BootstrapInput::ScanPicturesForFaces => {
-                info!("Queueing task to scan all pictures for faces");
+                debug!("Queueing task to scan all pictures for faces");
                 self.add_task_photo_detect_faces();
                 self.add_task_photo_recognize_faces();
                 self.run_if_idle();
             }
             BootstrapInput::TranscodeAll => {
-                info!("Queueing task to transcode all incompatible videos");
+                debug!("Queueing task to transcode all incompatible videos");
                 self.add_task_video_transcode();
                 self.run_if_idle();
             }
             BootstrapInput::ProcessMotionPhotos => {
-                info!("Queueing task to process motion photos");
+                debug!("Queueing task to process motion photos");
                 self.add_task_photo_extract_motion();
                 self.run_if_idle();
             }
             BootstrapInput::TaskStarted(task_name) => {
-                info!("Task started: {:?}", task_name);
                 self.task_started_at = Some(Instant::now());
                 let _ = sender.output(BootstrapOutput::TaskStarted(task_name));
             }
@@ -281,7 +279,7 @@ impl Controllers {
                 }
             }
             BootstrapInput::Stop => {
-                info!("Stopping all background tasks");
+                debug!("Stopping all background tasks");
                 if self.is_running {
                     let _ = sender.output(BootstrapOutput::Stopping);
                     if let Ok(mut tasks) = self.pending_tasks.lock() {
@@ -452,7 +450,7 @@ impl Controllers {
         if let Ok(mut tasks) = self.pending_tasks.lock()
             && let Some(task) = tasks.pop_front()
         {
-            info!("Running task right now");
+            debug!("Running task right now");
             self.is_running = true;
             task();
         }
@@ -498,7 +496,7 @@ impl Bootstrap {
             .join(APP_ID) // Remove to use standard XDG thumbnail path
             .join("thumbnails");
 
-        info!("Thumbnail directory is {:?}", thumbnail_dir);
+        debug!("Thumbnail directory is {:?}", thumbnail_dir);
 
         let thumbnailer = Thumbnailer::build(&thumbnail_dir);
 
@@ -965,7 +963,7 @@ impl Worker for Bootstrap {
         // the app starts up.
         match msg {
             BootstrapInput::Configure(library_base_dir) => {
-                info!(
+                debug!(
                     "Configuring with pictures base directory: {:?}",
                     library_base_dir
                 );
@@ -1015,23 +1013,19 @@ impl Worker for Bootstrap {
             BootstrapInput::TaskCompleted(TaskName::LoadLibrary, _)
                 if self.controllers.is_some() =>
             {
-                info!(
-                    "Forwarding {:?} to controllers and marking library as fresh.",
-                    msg
-                );
                 if let Some(ref mut controllers) = self.controllers {
                     controllers.library_stale.store(false, Ordering::Relaxed);
                     controllers.update(msg, sender);
                 }
             }
             msg if self.controllers.is_some() => {
-                info!("Forwarding {:?} to controllers.", msg);
+                debug!("Forwarding {:?} to controllers.", msg);
                 if let Some(ref mut controllers) = self.controllers {
                     controllers.update(msg, sender);
                 }
             }
             _ => {
-                info!("Ignore {:?} because bootstrap is unconfigured.", msg);
+                debug!("Ignore {:?} because bootstrap is unconfigured.", msg);
             }
         }
     }

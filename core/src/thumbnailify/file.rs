@@ -11,7 +11,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 use tempfile::NamedTempFile;
-use tracing::{debug, info}; // <-- Logging macros
+use tracing::debug; // <-- Logging macros
 
 use image::{DynamicImage, Rgba, RgbaImage};
 use png::{Decoder, Encoder};
@@ -171,7 +171,7 @@ pub fn write_failed_thumbnail(
     let file_uri_hash = hash::compute_hash(&file_uri);
     let fail_path = get_failed_thumbnail_output(thumbnails_base_dir, &file_uri_hash);
 
-    info!(
+    debug!(
         "Writing failed thumbnail marker at {:?} for source {:?}",
         fail_path, path.host_path
     );

@@ -14,7 +14,7 @@
 use std::io::BufWriter;
 use std::{fs, io, path::Path, path::PathBuf, time::UNIX_EPOCH};
 
-use tracing::info;
+use tracing::debug;
 
 use crate::FlatpakPathBuf;
 
@@ -166,8 +166,6 @@ pub fn generate_thumbnail(
     quality: ThumbnailQuality,
     src_image: DynamicImage,
 ) -> Result<DynamicImage, ThumbnailError> {
-    // info!("Generating thumbnail for hostpath: {:?}", host_path);
-
     // `canonicalize()` will fail if `host_path` does not exist... which means
     // that it will __never work__ inside the Flatpak sandbox.
     // let abs_path = host_path.canonicalize()?;
@@ -184,7 +182,7 @@ pub fn generate_thumbnail(
     // Check if the fail marker exists and is up to date
     let fail_path = get_failed_thumbnail_output(thumbnails_base_dir, &hash);
     if fail_path.exists() && is_thumbnail_up_to_date(&fail_path, &path.sandbox_path) {
-        info!(
+        debug!(
             "A fail marker exists and is up-to-date, returning fail marker at {:?}",
             fail_path
         );
@@ -196,7 +194,7 @@ pub fn generate_thumbnail(
 
     // If the thumbnail already exists and is up to date, return it immediately.
     if thumb_path.exists() && is_thumbnail_up_to_date(&thumb_path, &path.host_path) {
-        info!(
+        debug!(
             "Cached thumbnail at {:?} is up-to-date, returning it",
             thumb_path
         );

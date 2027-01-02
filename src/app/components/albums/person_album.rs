@@ -33,7 +33,7 @@ use fotema_core::PictureId;
 use fotema_core::VisualId;
 use fotema_core::people;
 
-use tracing::{error, info};
+use tracing::error;
 
 const NARROW_EDGE_LENGTH: i32 = 50;
 const WIDE_EDGE_LENGTH: i32 = 200;
@@ -236,8 +236,6 @@ impl SimpleComponent for PersonAlbum {
                 //self.album.sender().emit(AlbumInput::ScrollOffset(0.0));
             }
             PersonAlbumInput::View(person) => {
-                info!("Viewing album for person: {}", person.person_id);
-
                 self.set_avatar_from_person(&person);
 
                 self.show_pictures(person);
@@ -270,11 +268,8 @@ impl SimpleComponent for PersonAlbum {
             }
             PersonAlbumInput::Rename(name) => {
                 let Some(ref mut person) = self.person else {
-                    info!("Asked to rename person, but no person for album");
                     return;
                 };
-
-                info!("Renaming {} to {}", person.name, name);
 
                 if let Err(e) = self.repo.rename_person(person.person_id, &name) {
                     error!("Failed to rename person: {}", e);
@@ -294,10 +289,8 @@ impl SimpleComponent for PersonAlbum {
             }
             PersonAlbumInput::Delete => {
                 let Some(ref person) = self.person else {
-                    info!("Asked to delete person, but no person for album");
                     return;
                 };
-                info!("Deleting person: {}", person.person_id);
                 if let Err(e) = self.repo.delete_person(person.person_id) {
                     error!("Failed to delete person: {}", e);
                     return;
@@ -318,11 +311,7 @@ impl PersonAlbum {
             .repo
             .find_pictures_for_person(person.person_id)
             .unwrap_or_default();
-        info!(
-            "Person {} has {} items to view.",
-            person.person_id,
-            self.picture_ids.len()
-        );
+
         self.album.sender().emit(AlbumInput::Activate);
         self.album
             .sender()
@@ -358,11 +347,9 @@ impl PersonAlbum {
     /// Presents the dialog for renaming a person. On confirmation emits
     /// `PersonAlbumInput::Rename` with the entered name.
     fn show_rename_dialog(&self, sender: &ComponentSender<PersonAlbum>) {
-        let Some(ref person) = self.person else {
-            info!("Asked to rename person, but no person for album");
+        if self.person.is_none() {
             return;
-        };
-        info!("Renaming {}", person.person_id);
+        }
 
         let person_name = gtk::Entry::builder()
             .placeholder_text(fl!("person-rename-dialog", "placeholder"))
@@ -417,11 +404,9 @@ impl PersonAlbum {
     /// emits `PersonAlbumInput::Delete`.
     #[allow(clippy::needless_pass_by_value)] // sender must outlive dialog closure
     fn show_delete_dialog(&self, sender: ComponentSender<PersonAlbum>) {
-        let Some(ref person) = self.person else {
-            info!("Asked to delete person, but no person for album");
+        if self.person.is_none() {
             return;
-        };
-        info!("Starting delete flow for person: {}", person.person_id);
+        }
 
         let dialog = adw::AlertDialog::builder()
             .heading(fl!("person-delete-dialog", "heading"))

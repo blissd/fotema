@@ -12,7 +12,7 @@ use fotema_core::FlatpakPathBuf;
 use fotema_core::Visual;
 use fotema_core::video::Repository;
 use fotema_core::video::Transcoder;
-use tracing::{error, info};
+use tracing::{debug, error};
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -64,7 +64,7 @@ impl VideoTranscodeTask {
                 .collect()
         };
 
-        info!("Found {} videos to transcode", unprocessed.len());
+        debug!("Found {} videos to transcode", unprocessed.len());
 
         self.progress_monitor.emit(ProgressMonitorInput::Start(
             MonitorTaskName::Transcode,
@@ -129,7 +129,7 @@ impl Worker for VideoTranscodeTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             VideoTranscodeTaskInput::Start => {
-                info!("Transcoding all incompatible videos");
+                debug!("Transcoding all incompatible videos");
 
                 self.transcode_all(&sender);
             }

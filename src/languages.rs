@@ -14,7 +14,7 @@ use unic_langid::LanguageIdentifier;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::LazyLock;
-use tracing::info;
+use tracing::debug;
 
 pub static LANGUAGE_LOADER: LazyLock<FluentLanguageLoader> =
     LazyLock::new(|| loader().expect("i18n should be present"));
@@ -34,11 +34,11 @@ macro_rules! fl {
 }
 
 pub fn loader() -> Result<FluentLanguageLoader, I18nEmbedError> {
-    info!("I18NDIR = {:?}", I18NDIR);
+    debug!("I18NDIR = {:?}", I18NDIR);
 
     // Get user's preferred languages from OS.
     let requested_languages = DesktopLanguageRequester::requested_languages();
-    info!("Requested languages: {:?}", requested_languages);
+    debug!("Requested languages: {:?}", requested_languages);
 
     let i18n_assets = i18n_embed::FileSystemAssets::try_new(PathBuf::from(I18NDIR))?;
 
@@ -55,7 +55,7 @@ pub fn loader() -> Result<FluentLanguageLoader, I18nEmbedError> {
         all_languages.iter().map(|id| id.parse().unwrap()).collect();
 
     for lang in &all_languages {
-        info!("Available language: {}", lang);
+        debug!("Available language: {}", lang);
     }
     loader.load_languages(&i18n_assets, &all_languages)?;
 
@@ -71,7 +71,7 @@ pub fn loader() -> Result<FluentLanguageLoader, I18nEmbedError> {
     let loader = FluentLanguageLoader::new("fotema", "en-US".parse().unwrap());
     loader.load_languages(&i18n_assets, &negotiated_languates)?;
 
-    info!("Current languages: {:?}", loader.current_languages());
+    debug!("Current languages: {:?}", loader.current_languages());
 
     Ok(loader)
 }

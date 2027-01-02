@@ -41,7 +41,7 @@ impl PhotoCleanTask {
         // Scrub pics from database if they no longer exist on the file system.
         let pics: Vec<fotema_core::photo::model::Picture> = self.repo.all()?;
 
-        info!("Found {} photos as candidates for cleaning", pics.len());
+        debug!("Found {} photos as candidates for cleaning", pics.len());
 
         let count = pics.par_iter().filter(|p| !p.path.exists()).count();
 
@@ -77,7 +77,7 @@ impl PhotoCleanTask {
                     if let Err(e) = result {
                         error!("Failed remove {}: {:?}", pic.picture_id, e);
                     } else {
-                        info!("Removed {}", pic.picture_id);
+                        debug!("Removed {}", pic.picture_id);
                     }
                 }
             });
@@ -108,7 +108,7 @@ impl Worker for PhotoCleanTask {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             PhotoCleanTaskInput::Start => {
-                info!("Cleaning photos...");
+                debug!("Cleaning photos...");
 
                 if let Err(e) = self.cleanup(&sender) {
                     error!("Failed to clean photos: {}", e);

@@ -16,8 +16,6 @@ use relm4::typed_view::grid::TypedGridView;
 use fotema_core::Year;
 use fotema_core::YearMonth;
 
-use tracing::info;
-
 use crate::adaptive;
 use crate::app::ActiveView;
 use crate::app::AlbumSort;
@@ -26,8 +24,6 @@ use crate::app::ViewName;
 use crate::app::components::albums::grid_item::{GridItemConfig, ThumbnailGridItem};
 use crate::app::components::albums::grid_item::{NARROW_EDGE_LENGTH, WIDE_EDGE_LENGTH};
 use crate::app::components::albums::thumbnail_grid;
-
-use tracing::{Level, event};
 
 #[derive(Debug)]
 pub enum MonthsAlbumInput {
@@ -153,29 +149,23 @@ impl SimpleComponent for MonthsAlbum {
             }
             MonthsAlbumInput::Refresh => {
                 if *self.active_view.read() == ViewName::Month {
-                    info!("Month view is active so refreshing");
                     self.refresh();
                 } else {
-                    info!("Month is inactive so clearing");
                     self.photo_grid.clear();
                 }
             }
             MonthsAlbumInput::MonthSelected(index) => {
                 if let Some(item) = self.photo_grid.get(index) {
                     let ym = item.borrow().visual().year_month();
-                    event!(Level::DEBUG, "index {} has year_month {}", index, ym);
                     let _ = sender.output(MonthsAlbumOutput::MonthSelected(ym));
                 }
             }
             MonthsAlbumInput::GoToYear(year) => {
-                event!(Level::INFO, "Showing for year: {}", year);
                 let index_opt = self
                     .photo_grid
                     .find(|p| p.visual().year_month().year == year);
-                event!(Level::DEBUG, "Found: {:?}", index_opt);
                 if let Some(index) = index_opt {
                     let flags = gtk::ListScrollFlags::SELECT;
-                    event!(Level::DEBUG, "Scrolling to {}", index);
                     self.photo_grid.view.scroll_to(index, flags, None);
                 }
             }
@@ -190,7 +180,6 @@ impl SimpleComponent for MonthsAlbum {
             }
             MonthsAlbumInput::Sort(sort) => {
                 if self.sort != sort {
-                    info!("Sort order is now {:?}", sort);
                     self.sort = sort;
                     sender.input(MonthsAlbumInput::Refresh);
                 }

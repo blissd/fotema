@@ -24,7 +24,7 @@ use std::sync::Arc;
 use crate::app::SharedState;
 use crate::fl;
 
-use tracing::{debug, warn};
+use tracing::debug;
 
 #[derive(Debug)]
 pub enum ViewInfoInput {
@@ -376,8 +376,6 @@ impl SimpleComponent for ViewInfo {
                     return;
                 };
 
-                debug!("Trying to open folder for {}", path.to_string_lossy());
-
                 let file = gtk::gio::File::for_path(path);
                 let launcher = gtk::FileLauncher::new(Some(&file));
                 launcher.open_containing_folder(
@@ -393,7 +391,7 @@ impl SimpleComponent for ViewInfo {
                 };
 
                 let Some(ref vis) = result else {
-                    warn!("No visual item");
+                    debug!("No visual item for {:?}", visual_id);
                     return;
                 };
 
@@ -410,7 +408,7 @@ impl SimpleComponent for ViewInfo {
                 };
 
                 let Some(ref vis) = result else {
-                    warn!("No visual item");
+                    debug!("No visual item for {:?}", visual_id);
                     return;
                 };
 
@@ -438,7 +436,7 @@ impl SimpleComponent for ViewInfo {
                 };
 
                 let Some(ref vis) = result else {
-                    warn!("No visual item");
+                    debug!("No visual item for {:?}", visual_id);
                     return;
                 };
 

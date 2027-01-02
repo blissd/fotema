@@ -17,7 +17,7 @@ use fotema_core::people;
 
 use super::person_select::{PersonSelect, PersonSelectInput, PersonSelectOutput};
 
-use tracing::{debug, error, info};
+use tracing::error;
 
 use std::path::PathBuf;
 
@@ -321,8 +321,6 @@ impl SimpleAsyncComponent for FaceThumbnails {
                     return;
                 };
 
-                info!("Showing faces for {}", picture_id);
-
                 let result = self.people_repo.find_faces(&picture_id);
                 if let Err(e) = result {
                     error!("Failed getting faces: {}", e);
@@ -330,7 +328,6 @@ impl SimpleAsyncComponent for FaceThumbnails {
                 }
 
                 if let Ok(faces) = result {
-                    debug!("Found {} faces", faces.len());
                     faces
                         .into_iter()
                         .filter(|(face, _)| face.thumbnail_path.exists())
@@ -346,7 +343,6 @@ impl SimpleAsyncComponent for FaceThumbnails {
                 }
             }
             FaceThumbnailsInput::SetPerson(face_id, thumbnail) => {
-                debug!("Set person for face {}", face_id);
                 if let Some(root) = gtk::Widget::root(self.face_grid.view.widget_ref()) {
                     self.person_select
                         .emit(PersonSelectInput::Activate(face_id, thumbnail));
@@ -357,28 +353,24 @@ impl SimpleAsyncComponent for FaceThumbnails {
                 sender.input(FaceThumbnailsInput::Refresh);
             }
             FaceThumbnailsInput::SetThumbnail(person_id, face_id) => {
-                debug!("Set face {} as thumbnail for person {}", face_id, person_id);
                 if let Err(e) = self.people_repo.set_person_thumbnail(person_id, face_id) {
                     error!("Failed setting thumbnail: {}", e);
                 }
                 sender.input(FaceThumbnailsInput::Refresh);
             }
             FaceThumbnailsInput::NotPerson(face_id) => {
-                debug!("Set not person for face: {}", face_id);
                 if let Err(e) = self.people_repo.mark_not_person(face_id) {
                     error!("Failed marking face as not person: {}", e);
                 }
                 sender.input(FaceThumbnailsInput::Refresh);
             }
             FaceThumbnailsInput::Ignore(face_id) => {
-                debug!("Ignoring face: {}", face_id);
                 if let Err(e) = self.people_repo.mark_ignore(face_id) {
                     error!("Failed marking face as not a face: {}", e);
                 }
                 sender.input(FaceThumbnailsInput::Refresh);
             }
             FaceThumbnailsInput::PersonSelected => {
-                debug!("Dismissing dialog.");
                 self.person_dialog.close();
                 sender.input(FaceThumbnailsInput::Refresh);
             }

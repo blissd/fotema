@@ -8,7 +8,7 @@ use relm4::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tracing::{error, info};
+use tracing::{debug, error};
 
 use fotema_core::people::migrate::Migrate;
 
@@ -60,7 +60,7 @@ impl Worker for MigrateTask {
 
         match msg {
             MigrateTaskInput::Start => {
-                info!("Migrating...");
+                debug!("Migrating...");
 
                 self.migrate(&sender);
             }

@@ -10,7 +10,7 @@ use relm4::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tracing::{error, info};
+use tracing::{debug, error};
 
 use crate::APP_ID;
 
@@ -81,7 +81,7 @@ impl Worker for TidyTask {
 
         match msg {
             TidyTaskInput::Start => {
-                info!("Tidying up...");
+                debug!("Tidying up...");
 
                 if let Err(e) = TidyTask::tidy(&sender) {
                     error!("Failed to tidy: {}", e);
