@@ -271,7 +271,7 @@ impl Controllers {
     fn add_task_metadata_enrich(&mut self) {
         let sender = self.metadata_enrich_task.sender().clone();
         self.enqueue(Box::new(move || {
-            sender.emit(MetadataEnrichTaskInput::Start)
+            sender.emit(MetadataEnrichTaskInput::Start);
         }));
     }
 
