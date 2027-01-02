@@ -19,7 +19,7 @@ use fotema_core::thumbnailify::ThumbnailSize;
 use fotema_core::video::{Repository, Video, VideoThumbnailer};
 
 use crate::app::components::progress_monitor::{
-    ProgressMonitor, ProgressMonitorInput, TaskName, ThumbnailType,
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput, ThumbnailType,
 };
 
 #[derive(Debug)]
@@ -94,7 +94,7 @@ impl VideoThumbnailTask {
         let _ = sender.output(VideoThumbnailTaskOutput::Started);
 
         progress_monitor.emit(ProgressMonitorInput::Start(
-            TaskName::Thumbnail(ThumbnailType::Video),
+            MonitorTaskName::Thumbnail(ThumbnailType::Video),
             count,
         ));
 

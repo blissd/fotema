@@ -21,7 +21,7 @@ use fotema_core::thumbnailify;
 use fotema_core::thumbnailify::ThumbnailSize;
 
 use crate::app::components::progress_monitor::{
-    ProgressMonitor, ProgressMonitorInput, TaskName, ThumbnailType,
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput, ThumbnailType,
 };
 
 #[derive(Debug)]
@@ -96,7 +96,7 @@ impl PhotoThumbnailTask {
         let _ = sender.output(PhotoThumbnailTaskOutput::Started);
 
         progress_monitor.emit(ProgressMonitorInput::Start(
-            TaskName::Thumbnail(ThumbnailType::Photo),
+            MonitorTaskName::Thumbnail(ThumbnailType::Photo),
             count,
         ));
 

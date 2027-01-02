@@ -17,7 +17,9 @@ use tracing::{error, info};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
+use crate::app::components::progress_monitor::{
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
+};
 
 use crate::app::SharedState;
 
@@ -65,7 +67,7 @@ impl VideoTranscodeTask {
         info!("Found {} videos to transcode", unprocessed.len());
 
         self.progress_monitor.emit(ProgressMonitorInput::Start(
-            TaskName::Transcode,
+            MonitorTaskName::Transcode,
             unprocessed.len(),
         ));
 

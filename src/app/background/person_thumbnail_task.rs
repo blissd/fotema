@@ -18,7 +18,7 @@ use tracing::{error, info};
 use fotema_core::people::PersonThumbnailer;
 
 use crate::app::components::progress_monitor::{
-    ProgressMonitor, ProgressMonitorInput, TaskName, ThumbnailType,
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput, ThumbnailType,
 };
 
 #[derive(Debug)]
@@ -88,7 +88,7 @@ impl PersonThumbnailTask {
         let _ = sender.output(PersonThumbnailTaskOutput::Started);
 
         progress_monitor.emit(ProgressMonitorInput::Start(
-            TaskName::Thumbnail(ThumbnailType::Face),
+            MonitorTaskName::Thumbnail(ThumbnailType::Face),
             count,
         ));
 
