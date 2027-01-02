@@ -19,25 +19,30 @@ fail=0
 
 # Keys present in en-US at HEAD but gone from the staged version,
 # i.e. keys this commit deletes or renames.
-removed=$(comm -23 \
-    <(keys <(git show "HEAD:$en_us" 2>/dev/null || cat "$en_us")) \
-    <(keys "$en_us"))
+head_keys=$(keys <(git show "HEAD:$en_us" 2>/dev/null || cat "$en_us"))
+staged_keys=$(keys "$en_us")
+removed=$(comm -23 <(echo "$head_keys") <(echo "$staged_keys"))
 
 [ -z "$removed" ] && exit 0
 
 # Every locale file except the reference.
+orphan_files=""
 for file in i18n/*/fotema.ftl; do
     [ "$file" = "$en_us" ] && continue
 
     for key in $removed; do
         if grep -q "^$key[[:space:]]*=" "$file"; then
-            echo "ERROR: key '$key' removed/renamed in $en_us but still present in $file." >&2
-            echo "       Apply the same change to $file, or restore the key in $en_us." >&2
+            echo "check-ftl-keys: error: key '$key' is orphaned in $file" >&2
+            orphan_files="$orphan_files $file"
             fail=1
         fi
     done
 done
 
 if [ "$fail" -ne 0 ]; then
+    files=$(echo $orphan_files | tr ' ' '\n' | sort -u | wc -l)
+    count=$(echo "$removed" | wc -l)
+    echo "check-ftl-keys: summary: $count key(s) removed from $en_us: $(echo $removed); orphaned in $files locale file(s)." >&2
+    echo "check-ftl-keys: remedy: for each removed key, either delete it in each listed locale, or, if the key was renamed, apply the same rename there, or revert the en-US change." >&2
     exit 1
 fi
