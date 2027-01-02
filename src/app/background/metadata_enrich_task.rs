@@ -20,7 +20,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tracing::{error, info};
 
-use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, MonitorTaskName};
+use crate::app::components::progress_monitor::{
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
+};
 
 #[derive(Debug)]
 pub enum MetadataEnrichTaskInput {
