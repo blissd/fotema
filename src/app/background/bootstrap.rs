@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 use relm4::{
-    Component, ComponentSender, Sender, Worker, WorkerController, gtk::glib, shared_state::Reducer,
+    Component, ComponentSender, Worker, WorkerController, gtk::glib, shared_state::Reducer,
 };
 
 use crate::app::Settings;
@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tracing::{error, info, warn};
 
@@ -149,12 +149,23 @@ pub enum BootstrapOutput {
 
 type Task = dyn Fn() + Send + Sync;
 
+/// Format a duration for the bootstrap timing report: one decimal place in
+/// seconds (e.g. "1.4s", "0.0s").
+fn fmt_duration(duration: Duration) -> String {
+    format!("{:.1}s", duration.as_secs_f32())
+}
+
 /// All controllers for running background tasks.
 /// TODO: figure out why have a I used Arc here. Can it go?
 pub struct Controllers {
     started_at: Option<Instant>,
 
-    shared_state: SharedState,
+    /// When the currently-running task emitted `TaskStarted`, for per-stage timing.
+    task_started_at: Option<Instant>,
+
+    /// Completed tasks in order with their durations, for a summary report at the
+    /// end of bootstrap.
+    task_durations: Vec<(TaskName, Duration)>,
 
     settings_state: SettingsState,
 
@@ -234,6 +245,7 @@ impl Controllers {
             }
             BootstrapInput::TaskStarted(task_name) => {
                 info!("Task started: {:?}", task_name);
+                self.task_started_at = Some(Instant::now());
                 let _ = sender.output(BootstrapOutput::TaskStarted(task_name));
             }
             BootstrapInput::TaskCompleted(task_name, updated) => {
@@ -241,6 +253,11 @@ impl Controllers {
                     "Task completed: {:?}. Items updated? {:?}",
                     task_name, updated
                 );
+                // Record duration. A TaskCompleted without a matching TaskStarted
+                // has nothing to report, so ignore it.
+                if let Some(started_at) = self.task_started_at.take() {
+                    self.task_durations.push((task_name, started_at.elapsed()));
+                }
                 self.library_stale
                     .fetch_or(updated.is_some_and(|x| x > 0), Ordering::Relaxed);
 
@@ -251,6 +268,7 @@ impl Controllers {
                     } else {
                         self.is_running = false;
                         self.library_stale.store(false, Ordering::Relaxed);
+                        self.log_timing_report();
                         let _ = sender.output(BootstrapOutput::Completed);
                     }
                 }
@@ -277,6 +295,20 @@ impl Controllers {
             other => {
                 warn!("Ignoring {:?}! Please check this isn't a bug!", other);
             }
+        }
+    }
+
+    /// Log one summary of bootstrap timing: each completed task in order with its
+    /// duration, then total elapsed since bootstrap started.
+    fn log_timing_report(&self) {
+        for (task_name, duration) in &self.task_durations {
+            info!("Stage {:?} took {}", task_name, fmt_duration(*duration));
+        }
+        if let Some(started_at) = self.started_at {
+            info!(
+                "Bootstrap took {} overall",
+                fmt_duration(started_at.elapsed())
+            );
         }
     }
 
@@ -389,17 +421,10 @@ impl Controllers {
         }));
     }
 
-    fn add_task_load_library(&mut self, bootstrap_sender: Sender<BootstrapInput>) {
+    fn add_task_load_library(&mut self) {
         let sender = self.load_library_task.sender().clone();
-        let stale = self.library_stale.clone();
-        let library_state = self.shared_state.clone();
         self.enqueue(Box::new(move || {
-            if stale.load(Ordering::Relaxed) || library_state.read().is_empty() {
-                info!("Library stale or empty so refreshing.");
-                sender.emit(LoadLibraryTaskInput::Refresh);
-            } else {
-                bootstrap_sender.emit(BootstrapInput::TaskCompleted(TaskName::LoadLibrary, None));
-            }
+            sender.emit(LoadLibraryTaskInput::Refresh);
         }));
     }
 
@@ -533,7 +558,9 @@ impl Bootstrap {
 
         let video_thumbnailer = video::VideoThumbnailer::build(deps.thumbnailer.clone())?;
 
-        let load_library_task = Self::build_load_library_task(&deps, sender);
+        let library_stale = Arc::new(AtomicBool::new(true));
+
+        let load_library_task = Self::build_load_library_task(&deps, library_stale.clone(), sender);
 
         let scanner = Scanner::build(&library_base_dir.sandbox_path)?;
 
@@ -571,7 +598,8 @@ impl Bootstrap {
         let mut controllers = Controllers {
             stop: deps.stop.clone(),
             started_at: None,
-            shared_state: self.shared_state.clone(),
+            task_started_at: None,
+            task_durations: Vec::new(),
             settings_state: self.settings_state.clone(),
             load_library_task: Arc::new(load_library_task),
             library_scan_task: Arc::new(library_scan_task),
@@ -589,13 +617,13 @@ impl Bootstrap {
             person_thumbnail_task: Arc::new(person_thumbnail_task),
             pending_tasks: Arc::new(Mutex::new(VecDeque::new())),
             is_running: false,
-            library_stale: Arc::new(AtomicBool::new(true)),
+            library_stale,
         };
 
         // Tasks will execute in the order added.
 
         // Initial library load to reduce time from starting app and seeing a photo grid
-        controllers.add_task_load_library(sender.input_sender().clone());
+        controllers.add_task_load_library();
 
         controllers.add_task_migrate();
 
@@ -605,7 +633,7 @@ impl Bootstrap {
         // If loaded library is currently empty, then refresh now that the photo and video scans
         // are complete. Note: should do this after enriching because otherwise Fotema won't
         // have processed the orientation metadata and will display pictures incorrectly.
-        controllers.add_task_load_library(sender.input_sender().clone());
+        controllers.add_task_load_library();
 
         controllers.add_task_photo_thumbnail();
         controllers.add_task_video_thumbnail();
@@ -617,7 +645,7 @@ impl Bootstrap {
 
         controllers.add_task_tidy();
 
-        controllers.add_task_load_library(sender.input_sender().clone());
+        controllers.add_task_load_library();
 
         controllers.add_task_person_thumbnails();
 
@@ -626,11 +654,19 @@ impl Bootstrap {
 
     fn build_load_library_task(
         deps: &TaskDeps,
+        library_stale: Arc<AtomicBool>,
         sender: &ComponentSender<Self>,
     ) -> WorkerController<LoadLibraryTask> {
         LoadLibraryTask::builder()
-            .detach_worker((deps.visual_repo.clone(), deps.shared_state.clone()))
+            .detach_worker((
+                deps.visual_repo.clone(),
+                deps.shared_state.clone(),
+                library_stale,
+            ))
             .forward(sender.input_sender(), |msg| match msg {
+                LoadLibraryTaskOutput::Started => {
+                    BootstrapInput::TaskStarted(TaskName::LoadLibrary)
+                }
                 LoadLibraryTaskOutput::Done => {
                     BootstrapInput::TaskCompleted(TaskName::LoadLibrary, None)
                 }
