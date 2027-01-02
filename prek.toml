@@ -97,6 +97,13 @@ hooks = [
     language = "system",
     entry = ".prek-hooks/check-dco",
     stages = ["commit-msg"]
+  },
+  {
+    id = "check-ftl-keys",
+    name = "check-ftl-keys",
+    language = "system",
+    entry = ".prek-hooks/check-ftl-keys",
+    files = "i18n/.*\\.ftl$"
   }
 ]
 

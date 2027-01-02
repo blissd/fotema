@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: © 2027 David Bliss
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Pre-commit hook: fail if a message key is deleted or renamed in
+# i18n/en-US/fotema.ftl (the reference locale) by this commit unless
+# every other locale file has the same change.
+
+set -eu
+
+en_us=i18n/en-US/fotema.ftl
+
+keys() {
+    grep -oE '^[a-zA-Z][a-zA-Z0-9-]*' "$1" | sort
+}
+
+fail=0
+
+# Keys present in en-US at HEAD but gone from the staged version,
+# i.e. keys this commit deletes or renames.
+removed=$(comm -23 \
+    <(keys <(git show "HEAD:$en_us" 2>/dev/null || cat "$en_us")) \
+    <(keys "$en_us"))
+
+[ -z "$removed" ] && exit 0
+
+# Every locale file except the reference.
+for file in i18n/*/fotema.ftl; do
+    [ "$file" = "$en_us" ] && continue
+
+    for key in $removed; do
+        if grep -q "^$key[[:space:]]*=" "$file"; then
+            echo "ERROR: key '$key' removed/renamed in $en_us but still present in $file." >&2
+            echo "       Apply the same change to $file, or restore the key in $en_us." >&2
+            fail=1
+        fi
+    done
+done
+
+if [ "$fail" -ne 0 ]; then
+    exit 1
+fi
