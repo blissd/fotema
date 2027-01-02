@@ -28,10 +28,8 @@ prefs-views-section = Zijpaneelsecties
     .description = Toon of verberg zijpaneelsecties
 # Progress bar for background tasks
 # Extracting details from photo EXIF data
-progress-metadata-photos = Bezig met verwerken van metagegevens…
 # Progress bar for background tasks
 # Extracting details from video container metadata
-progress-metadata-videos = Bezig met verwerken van metagegevens…
 # Progress bar for background tasks
 # Generating thumbnails from photos
 progress-thumbnails-photos = Bezig met maken van fotominiaturen…
@@ -226,10 +224,8 @@ infobar-file-size = Bestandsgrootte
 infobar-originally-modified = Bewerkt op
 # Notification banner for background tasks
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Bezig met verwerken van metagegevens…
 # Notification banner for background tasks
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Bezig met verwerken van metagegevens…
 progress-detect-faces-photos = Gezichten in foto's detecteren.
 progress-recognize-faces-photos = Personen in foto's herkennen.
 person-menu-rename = Persoon hernoemen

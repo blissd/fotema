@@ -3,7 +3,6 @@
 progress-thumbnails-photos = Luodaan kuvan pikkukuvia.
 # Notification banner for background tasks
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Käsitellään videon metatietoja.
 # Photo/Video Information Sidebar
 # Video codec, such as "AV1".
 infobar-video-codec = Videokoodekki
@@ -182,7 +181,6 @@ viewer-skip-backwards-10-seconds =
 infobar-audio-codec = Äänikoodekki
 # Notification banner for background tasks
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Käsitellään kuvan metatietoja.
 # Photo/Video Information Sidebar
 # Video container format, such as "MKV" or "QuickTime".
 infobar-video-container-format = Säilön muoto
@@ -197,7 +195,6 @@ prefs-title = Asetukset
 infobar-originally-modified = Muokattu alun perin
 # Progress bar for background tasks
 # Extracting details from photo EXIF data
-progress-metadata-photos = Käsitellään kuvan metatietoja.
 # Preferences
 # Selfies page enabled or disabled.
 # Attributes:
@@ -206,7 +203,6 @@ prefs-views-selfies = Selfiet
     .subtitle = Näyttää erillisen näkymän iOS-laitteilla otetuista selfieistä. Käynnistä { -app-name } uudelleen, jotta muutos tulee voimaan.
 # Progress bar for background tasks
 # Extracting details from video container metadata
-progress-metadata-videos = Käsitellään videon metatietoja.
 # Progress bar for background tasks
 # Generating thumbnails from videos
 progress-thumbnails-videos = Luodaan videon pikkukuvia.

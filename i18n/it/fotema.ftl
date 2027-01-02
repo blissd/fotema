@@ -142,9 +142,7 @@ prefs-views-selfies = Selfie
 ## Progress bar for background tasks
 
 # Extracting details from photo EXIF data
-progress-metadata-photos = Elaborazione dei metadati delle foto.
 # Extracting details from video container metadata
-progress-metadata-videos = Elaborazione dei metadati video.
 # Generating thumbnails from photos
 progress-thumbnails-photos = Generazione di miniature di foto.
 # Generating thumbnails from videos
@@ -164,9 +162,7 @@ banner-scan-photos = Scansione del file system per le foto.
 # Scanning file system for new videos
 banner-scan-videos = Scansione del file system per i video.
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Elaborazione dei metadati delle foto.
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Elaborazione dei metadati video.
 # Generating thumbnails for all photos.
 banner-thumbnails-photos = Generazione di miniature di foto. Ci vorrà un po’ di tempo.
 # Generating thumbnails for all videos.

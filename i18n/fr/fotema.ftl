@@ -78,10 +78,8 @@ infobar-audio-codec = Codec audio
 infobar-dimensions = Dimensions
 # Progress bar for background tasks
 # Extracting details from photo EXIF data
-progress-metadata-photos = Traitement des métadonnées des photos.
 # Progress bar for background tasks
 # Extracting details from video container metadata
-progress-metadata-videos = Traitement des métadonnées des vidéos.
 # Progress bar for background tasks
 # Transcoding videos to a compatible format
 progress-convert-videos = Conversion des vidéos.
@@ -212,10 +210,8 @@ progress-idle = Repos.
 banner-scan-videos = Recherche de vidéos dans le système de fichiers.
 # Notification banner for background tasks
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Traitement des métadonnées des photos.
 # Notification banner for background tasks
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Traitement des métadonnées des vidéos.
 # Notification banner for background tasks
 # Updating the database to remove details of absent photos.
 banner-clean-photos = Maintenance de la base de données des photos.

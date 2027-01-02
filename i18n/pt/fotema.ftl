@@ -45,7 +45,6 @@ prefs-library-section =
     .description =
         Configurar o diretório da biblioteca.
         Aviso: mudar o diretório de fotos pode fazer com que o { -app-name } reprocesso todas as suas fotos.
-progress-metadata-videos = Processando os metadados dos vídeos.
 progress-detect-faces-photos = Detectando rostos nas fotos.
 progress-thumbnails-photos = Gerando miniaturas das fotos.
 primary-menu-about = Sobre { -app-name }
@@ -54,7 +53,6 @@ progress-motion-photo = Processando fotos em movimento.
 progress-recognize-faces-photos = Reconhecendo rostos nas fotos.
 progress-idle = Ausente.
 banner-stopping = Parando tarefas...
-banner-metadata-videos = Processando metadado do vídeo.
 banner-thumbnails-photos = Gerando miniaturas da foto. Isso demorará um pouco.
 banner-thumbnails-videos = Gerando miniatura do vídeo. Isso demorará um pouco.
 banner-clean-photos = Manutenção do banco de dados de fotos.
@@ -99,10 +97,8 @@ prefs-ui-selfies = Selfies
     .subtitle = Mostra um álbum separado para selfies tiradas em dispositivos iOS. Reinicie { -app-name } para aplicar.
 prefs-machine-learning-face-detection = Detecção de Rostos
     .subtitle = Ativar detecção de rostos quando abrir o { -app-name }. Este processo demanda tempo.
-progress-metadata-photos = Processando os metadados das fotos.
 progress-thumbnails-videos = Gerando miniatura dos vídeos.
 banner-scan-photos = Buscando no sistema de arquivos por fotos.
-banner-metadata-photos = Processando metadados da foto.
 banner-extract-motion-photos = Processando fotos em movimento.
 banner-convert-videos = Convertendo vídeos.
 person-delete-dialog =

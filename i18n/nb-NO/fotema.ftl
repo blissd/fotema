@@ -123,7 +123,6 @@ viewer-skip-forward-10-seconds =
 infobar-originally-modified = Opprinnelig endret
 # Progress bar for background tasks
 # Extracting details from photo EXIF data
-progress-metadata-photos = Behandler bildemetadata …
 # Progress bar for background tasks
 # Not doing any background work
 progress-idle = Ledig.
@@ -188,13 +187,11 @@ prefs-views-selfies = Selvportretter
     .subtitle = Viser en egen visning for selvportrett tatt på iOS-enheter. Start  { -app-name } igjen for å bruke.
 # Progress bar for background tasks
 # Extracting details from video container metadata
-progress-metadata-videos = Behandler videometadata …
 # Progress bar for background tasks
 # Generating thumbnails from videos
 progress-thumbnails-videos = Genererer video-miniatyrbilder …
 # Notification banner for background tasks
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Behandler bildemetadata …
 # Progress bar for background tasks
 # Generating thumbnails from photos
 progress-thumbnails-photos = Genererer miniatyrbilder …
@@ -212,7 +209,6 @@ progress-motion-photo = Behandler bevegelige bilder …
 banner-scan-videos = Skanner filsystem for videoer …
 # Notification banner for background tasks
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Behandler videometadata …
 # Notification banner for background tasks
 # Generating thumbnails for all photos.
 banner-thumbnails-photos = Generer miniatyrbilder … Dette kan ta en stund.
