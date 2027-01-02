@@ -210,6 +210,10 @@ struct StartupContext {
     thumbnail_state: ThumbnailSharedState,
 }
 
+// The `onboard`, `show_selfies`, and `bootstrap_progress` fields are kept on
+// the model for ownership of their components; they are consumed via the
+// window assembly and not read from the model.
+#[allow(dead_code)]
 pub(super) struct App {
     adaptive_layout: Arc<adaptive::LayoutState>,
 
@@ -387,207 +391,17 @@ impl SimpleAsyncComponent for App {
                 connect_unapply => AppMsg::Adapt(adaptive::Layout::Wide),
             },
 
+            // Window content (the picture navigation view and the onboarding
+            // view) is assembled in plain builder code in `init`; see
+            // `assemble_window`.
             gtk::Box {
                 set_orientation: gtk::Orientation::Vertical,
 
-            // Top-level navigation view containing:
-            // 1. Navigation view containing stack of pages.
-            // 2. Page for displaying a single photo.
-            #[local_ref]
-            picture_navigation_view -> adw::NavigationView {
-                set_pop_on_escape: true,
-                connect_popped[sender] => move |_,_| sender.input(AppMsg::ViewHidden),
+                #[local_ref]
+                picture_navigation_view -> adw::NavigationView {},
 
-                // Page for showing main navigation. Such as "Library", "Selfies", etc.
-                adw::NavigationPage {
-
-                    #[local_ref]
-                    main_navigation -> adw::OverlaySplitView {
-
-                        set_max_sidebar_width: 200.0,
-
-                        #[wrap(Some)]
-                        set_sidebar = &adw::NavigationPage {
-                            adw::ToolbarView {
-                                add_top_bar = &adw::HeaderBar {
-                                    pack_end = &gtk::MenuButton {
-                                        set_icon_name: "open-menu-symbolic",
-                                        set_menu_model: Some(&primary_menu),
-                                    }
-                                },
-                                #[wrap(Some)]
-                                set_content = &gtk::Box {
-                                    set_orientation: gtk::Orientation::Vertical,
-                                    gtk::StackSidebar {
-                                        set_stack: &main_stack,
-                                        set_vexpand: true,
-                                    },
-
-                                    model.bootstrap_progress.widget(),
-                                }
-                            }
-                        },
-
-                        #[wrap(Some)]
-                        set_content = &adw::NavigationPage {
-                            adw::ToolbarView {
-                                #[local_ref]
-                                add_top_bar = &header_bar -> adw::HeaderBar {
-                                    set_hexpand: true,
-                                    pack_start = &gtk::Button {
-                                        set_icon_name: "dock-left-symbolic",
-                                        connect_clicked => AppMsg::ToggleSidebar,
-                                    },
-
-                                    #[local_ref]
-                                    pack_end = &spinner -> adw::Spinner,
-                                },
-
-                                // NOTE I would like this to be an adw::ViewStack
-                                // so that I could use a adw::ViewSwitcher in the sidebar
-                                // that would show icons.
-                                // However, adw::ViewSwitch can't display vertically.
-                                #[wrap(Some)]
-                                set_content = &gtk::Box {
-                                    set_orientation: gtk::Orientation::Vertical,
-
-                                    #[local_ref]
-                                    banner -> adw::Banner {
-                                        connect_button_clicked => AppMsg::StopBackgroundTasks,
-                                    },
-
-                                    #[local_ref]
-                                    main_stack -> gtk::Stack {
-                                        connect_visible_child_notify => AppMsg::SwitchView,
-
-                                        add_child = &gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            container_add: model.library.widget(),
-
-                                            #[name(switcher_bar)]
-                                            adw::ViewSwitcherBar {
-                                                set_stack: Some(model.library.widget()),
-                                            },
-                                        } -> {
-                                            set_title: &fl!("library-page"),
-                                            set_name: ViewName::Library.as_ref(),
-
-                                            // NOTE gtk::StackSidebar doesn't show icon :-/
-                                            set_icon_name: "image-alt-symbolic",
-                                        },
-
-                                        add_child = &gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            container_add: model.videos_page.widget(),
-                                        } -> {
-                                            set_title: &fl!("videos-album"),
-                                            set_name: ViewName::Videos.as_ref(),
-                                            // NOTE gtk::StackSidebar doesn't show icon :-/
-                                            set_icon_name: "video-reel-symbolic",
-                                        },
-
-                                        add_child = &gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            container_add: model.motion_page.widget(),
-                                        } -> {
-                                            set_title: &fl!("animated-album"),
-                                            set_name: ViewName::Animated.as_ref(),
-                                            // NOTE gtk::StackSidebar doesn't show icon :-/
-                                            set_icon_name: "sonar-symbolic",
-                                        },
-
-                                        add_child = &gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            container_add: model.people_page.widget(),
-                                        } -> {
-                                            set_title: &fl!("people-page"),
-                                            set_name: ViewName::People.as_ref(),
-                                        },
-
-                                        add_child = &gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            container_add: model.places_page.widget(),
-                                        } -> {
-                                            set_title: &fl!("places-page"),
-                                            set_name: ViewName::Places.as_ref(),
-                                        },
-
-                                        add_child = &gtk::Box {
-                                            set_orientation: gtk::Orientation::Vertical,
-                                            container_add: model.selfies_page.widget(),
-                                        } -> {
-                                            set_visible: model.show_selfies,
-                                            set_title: &fl!("selfies-album"),
-                                            set_name: ViewName::Selfies.as_ref(),
-                                            // NOTE gtk::StackSidebar doesn't show icon :-/
-                                            set_icon_name: "sentiment-very-satisfied-symbolic",
-                                        },
-
-                                        add_child = &adw::NavigationView {
-                                            set_pop_on_escape: true,
-
-                                            adw::NavigationPage {
-                                                //set_tag: Some("folders"),
-                                                //set_title: "Folder",
-                                                model.folders_album.widget(),
-                                            },
-                                        } -> {
-                                            set_title: &fl!("folders-album"),
-                                            set_name: ViewName::Folders.as_ref(),
-                                            // NOTE gtk::StackSidebar doesn't show icon :-/
-                                            set_icon_name: "folder-symbolic",
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-
-                adw::NavigationPage {
-                    set_tag: Some("album"),
-                    adw::ToolbarView {
-                        add_top_bar = &adw::HeaderBar {
-                            #[wrap(Some)]
-                            set_title_widget = &gtk::Label {
-                                set_label: &fl!("folder-album"),
-                                add_css_class: "title",
-                            }
-                        },
-
-                        #[wrap(Some)]
-                        set_content = model.folder_view_album.widget(),
-                    }
-                },
-
-                adw::NavigationPage {
-                    set_tag: Some("person_album"),
-                    model.person_album.widget(),
-                },
-
-                // Page for showing a single photo.
-                adw::NavigationPage {
-                    set_tag: Some("picture"),
-                    model.view_nav.widget(),
-                },
-            },
-
-            // Hmmm... can the views be refactored so we don't have a separate toolbar view
-            // for the onboarding page?
-            #[local_ref]
-            onboard_view -> adw::ToolbarView {
-                set_visible: false,
-
-                add_top_bar = &adw::HeaderBar {
-                    /*pack_end = &gtk::MenuButton {
-                        set_icon_name: "open-menu-symbolic",
-                        set_menu_model: Some(&primary_menu),
-                    }*/
-                },
-
-                #[wrap(Some)]
-                set_content = model.onboard.widget(),
-            }
+                #[local_ref]
+                onboard_view -> adw::ToolbarView {},
             }
         }
     }
@@ -696,8 +510,6 @@ impl SimpleAsyncComponent for App {
                     OnboardOutput::Done(pic_base_dir) => AppMsg::OnboardDone(pic_base_dir),
                 });
 
-        let onboard_view = adw::ToolbarView::new();
-
         let library = Library::builder()
             .launch((
                 state.clone(),
@@ -780,21 +592,24 @@ impl SimpleAsyncComponent for App {
                 PreferencesOutput::ProcessMotionPhotos => AppMsg::ProcessMotionPhotos,
             });
 
-        let picture_navigation_view = adw::NavigationView::builder().build();
+        let components = AppComponentControllers {
+            library,
+            videos_page,
+            motion_page,
+            people_page,
+            person_album,
+            places_page,
+            selfies_page,
+            folders_album,
+            folder_view_album,
+            view_nav,
+            bootstrap_progress,
+            onboard,
+        };
 
-        let main_navigation = adw::OverlaySplitView::builder().build();
+        let assembly = assemble_window(&components, show_selfies, &sender);
 
-        let main_stack = gtk::Stack::new();
-
-        let header_bar = adw::HeaderBar::new();
-
-        let spinner = adw::Spinner::builder().visible(false).build();
-
-        let banner = adw::Banner::builder()
-            .button_label(fl!("banner-button-stop", "label"))
-            .tooltip_text(fl!("banner-button-stop", "tooltip"))
-            .build();
-
+        // Moved into `App` only for ownership; the macro read them before.
         let model = Self {
             adaptive_layout,
             bootstrap,
@@ -802,37 +617,45 @@ impl SimpleAsyncComponent for App {
             about_dialog,
             preferences_dialog,
 
-            onboard,
-            onboard_view: onboard_view.clone(),
+            onboard: components.onboard,
+            onboard_view: assembly.onboard_view.clone(),
 
-            library,
+            library: components.library,
 
-            view_nav,
-            motion_page,
-            videos_page,
-            people_page,
-            person_album,
-            places_page,
-            selfies_page,
+            view_nav: components.view_nav,
+            motion_page: components.motion_page,
+            videos_page: components.videos_page,
+            people_page: components.people_page,
+            person_album: components.person_album,
+            places_page: components.places_page,
+            selfies_page: components.selfies_page,
             show_selfies,
-            folders_album,
-            folder_view_album,
+            folders_album: components.folders_album,
+            folder_view_album: components.folder_view_album,
 
-            main_navigation: main_navigation.clone(),
-            main_stack: main_stack.clone(),
+            main_navigation: assembly.main_navigation.clone(),
+            main_stack: assembly.main_stack.clone(),
 
-            picture_navigation_view: picture_navigation_view.clone(),
-            header_bar: header_bar.clone(),
-            spinner: spinner.clone(),
+            picture_navigation_view: assembly.picture_navigation_view.clone(),
+            header_bar: assembly.header_bar.clone(),
+            spinner: assembly.spinner.clone(),
 
-            bootstrap_progress,
+            bootstrap_progress: components.bootstrap_progress,
 
-            banner: banner.clone(),
+            banner: assembly.banner.clone(),
 
             settings_state: settings_state.clone(),
 
             lazy_thumbnail_task,
         };
+
+        // Locals referenced by `view!` via `#[local_ref]` and by the
+        // breakpoint's `add_setter`s.
+        let picture_navigation_view = assembly.picture_navigation_view.clone();
+        let onboard_view = assembly.onboard_view.clone();
+        let header_bar = assembly.header_bar.clone();
+        let spinner = assembly.spinner.clone();
+        let switcher_bar = assembly.switcher_bar.clone();
 
         let widgets = view_output!();
 
@@ -1408,5 +1231,375 @@ fn apply_onboarding_gate(
     } else {
         model.picture_navigation_view.set_visible(false);
         model.onboard_view.set_visible(true);
+    }
+}
+
+/// Component controllers handed to the window assembly. Distinct controller
+/// types make accidental transposition a compile error.
+struct AppComponentControllers {
+    library: Controller<Library>,
+    videos_page: Controller<Album>,
+    motion_page: Controller<Album>,
+    people_page: Controller<PeopleAlbum>,
+    person_album: Controller<PersonAlbum>,
+    places_page: Controller<PlacesAlbum>,
+    selfies_page: Controller<Album>,
+    folders_album: Controller<FoldersAlbum>,
+    folder_view_album: Controller<Album>,
+    view_nav: AsyncController<ViewNav>,
+    bootstrap_progress: Controller<ProgressPanel>,
+    onboard: AsyncController<Onboard>,
+}
+
+/// The widgets the `view!` macro must reach via `#[local_ref]`, plus the
+/// internal ones kept for the breakpoint setters.
+struct WindowAssembly {
+    picture_navigation_view: adw::NavigationView,
+    onboard_view: adw::ToolbarView,
+    main_navigation: adw::OverlaySplitView,
+    main_stack: gtk::Stack,
+    header_bar: adw::HeaderBar,
+    spinner: adw::Spinner,
+    banner: adw::Banner,
+
+    /// Switcher bar living in the library stack page, referenced by the
+    /// window breakpoint's `add_setter`.
+    switcher_bar: adw::ViewSwitcherBar,
+}
+
+/// Builds the primary menu consumed by the sidebar's menu button. The
+/// `view!` macro's `menu!` block emitted this inline at the `view_output!()`
+/// site, which plain init code cannot reach, so it is transcribed here.
+fn build_primary_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let section = gio::Menu::new();
+    section.append(
+        Some(&fl!("primary-menu-preferences")),
+        Some("win.preferences"),
+    );
+    section.append(Some(&fl!("primary-menu-about")), Some("win.about"));
+    menu.append_section(None, &section);
+    menu
+}
+
+/// Adds a stack child box with the given widget content, then sets the
+/// stack page's title, name, optional icon, and optional visibility.
+fn add_stack_page(
+    stack: &gtk::Stack,
+    content: &[&gtk::Widget],
+    title: &str,
+    name: &str,
+    icon_name: Option<&str>,
+    visible: Option<bool>,
+) {
+    let page_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    for widget in content {
+        page_box.append(widget.upcast_ref::<gtk::Widget>());
+    }
+
+    stack.add_child(&page_box);
+
+    let page = stack.page(&page_box);
+
+    page.set_title(title);
+    page.set_name(name);
+
+    // NOTE gtk::StackSidebar doesn't show icon :-/
+    if let Some(icon_name) = icon_name {
+        page.set_icon_name(icon_name);
+    }
+
+    if let Some(visible) = visible {
+        page.set_visible(visible);
+    }
+}
+
+/// Assembles the window content: the top-level `adw::NavigationView` with all
+/// its pages, and the onboarding toolbar view. Transcribed mechanically from
+/// the former `view!` macro subtrees; zero behavior change.
+///
+/// `header_bar`, `spinner`, `banner`, `switcher_bar`, `main_navigation`,
+/// `main_stack`, and `picture_navigation_view` are returned because the
+/// breakpoint in `view!` adds setters to the first three and the rest of the
+/// app drives the others.
+// Linear transcription of one widget tree; splitting it would scatter the
+// mechanical mapping from the macro version.
+#[allow(clippy::too_many_lines)]
+fn assemble_window(
+    components: &AppComponentControllers,
+    show_selfies: bool,
+    sender: &AsyncComponentSender<App>,
+) -> WindowAssembly {
+    let main_navigation = adw::OverlaySplitView::builder().build();
+
+    let main_stack = gtk::Stack::new();
+
+    let header_bar = adw::HeaderBar::new();
+
+    let spinner = adw::Spinner::builder().visible(false).build();
+
+    let banner = adw::Banner::builder()
+        .button_label(fl!("banner-button-stop", "label"))
+        .tooltip_text(fl!("banner-button-stop", "tooltip"))
+        .build();
+
+    let switcher_bar = adw::ViewSwitcherBar::builder().build();
+
+    // Top-level navigation view containing:
+    // 1. Navigation view containing stack of pages.
+    // 2. Page for displaying a single photo.
+    let picture_navigation_view = adw::NavigationView::builder().build();
+
+    picture_navigation_view.set_pop_on_escape(true);
+    {
+        let sender = sender.clone();
+        picture_navigation_view.connect_popped(move |_, _| {
+            sender.input(AppMsg::ViewHidden);
+        });
+    }
+
+    // Page for showing main navigation. Such as "Library", "Selfies", etc.
+    {
+        main_navigation.set_max_sidebar_width(200.0);
+
+        let sidebar_page = adw::NavigationPage::builder().build();
+
+        let sidebar_toolbar = adw::ToolbarView::new();
+
+        let sidebar_header_bar = adw::HeaderBar::new();
+
+        let menu_button = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .menu_model(&build_primary_menu())
+            .build();
+        sidebar_header_bar.pack_end(&menu_button);
+
+        let sidebar_content = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+
+        let stack_sidebar = gtk::StackSidebar::builder()
+            .stack(&main_stack)
+            .vexpand(true)
+            .build();
+        sidebar_content.append(&stack_sidebar);
+
+        sidebar_content.append(components.bootstrap_progress.widget());
+
+        sidebar_toolbar.add_top_bar(&sidebar_header_bar);
+        sidebar_toolbar.set_content(Some(&sidebar_content));
+
+        sidebar_page.set_child(Some(&sidebar_toolbar));
+        main_navigation.set_sidebar(Some(&sidebar_page));
+
+        let content_page = adw::NavigationPage::builder().build();
+
+        let content_toolbar = adw::ToolbarView::new();
+
+        header_bar.set_hexpand(true);
+
+        let sidebar_toggle = gtk::Button::builder()
+            .icon_name("dock-left-symbolic")
+            .build();
+        {
+            let sender = sender.clone();
+            sidebar_toggle.connect_clicked(move |_| {
+                sender.input(AppMsg::ToggleSidebar);
+            });
+        }
+        header_bar.pack_start(&sidebar_toggle);
+
+        header_bar.pack_end(&spinner);
+
+        content_toolbar.add_top_bar(&header_bar);
+
+        // NOTE I would like this to be an adw::ViewStack
+        // so that I could use a adw::ViewSwitcher in the sidebar
+        // that would show icons.
+        // However, adw::ViewSwitch can't display vertically.
+        let content_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+
+        {
+            let sender = sender.clone();
+            banner.connect_button_clicked(move |_| {
+                sender.input(AppMsg::StopBackgroundTasks);
+            });
+        }
+        content_box.append(&banner);
+
+        {
+            let sender = sender.clone();
+            main_stack.connect_visible_child_notify(move |_| {
+                sender.input(AppMsg::SwitchView);
+            });
+        }
+
+        // Library page.
+        {
+            let switcher_bar_widget = switcher_bar.upcast_ref::<gtk::Widget>();
+            add_stack_page(
+                &main_stack,
+                &[
+                    components.library.widget().upcast_ref(),
+                    switcher_bar_widget,
+                ],
+                fl!("library-page").as_ref(),
+                ViewName::Library.as_ref(),
+                Some("image-alt-symbolic"),
+                None,
+            );
+            switcher_bar.set_stack(Some(components.library.widget()));
+        }
+
+        // Videos page.
+        add_stack_page(
+            &main_stack,
+            &[components.videos_page.widget().upcast_ref()],
+            fl!("videos-album").as_ref(),
+            ViewName::Videos.as_ref(),
+            Some("video-reel-symbolic"),
+            None,
+        );
+
+        // Motion photos page.
+        add_stack_page(
+            &main_stack,
+            &[components.motion_page.widget().upcast_ref()],
+            fl!("animated-album").as_ref(),
+            ViewName::Animated.as_ref(),
+            Some("sonar-symbolic"),
+            None,
+        );
+
+        // People page.
+        add_stack_page(
+            &main_stack,
+            &[components.people_page.widget().upcast_ref()],
+            fl!("people-page").as_ref(),
+            ViewName::People.as_ref(),
+            None,
+            None,
+        );
+
+        // Places page.
+        add_stack_page(
+            &main_stack,
+            &[components.places_page.widget().upcast_ref()],
+            fl!("places-page").as_ref(),
+            ViewName::Places.as_ref(),
+            None,
+            None,
+        );
+
+        // Selfies page.
+        add_stack_page(
+            &main_stack,
+            &[components.selfies_page.widget().upcast_ref()],
+            fl!("selfies-album").as_ref(),
+            ViewName::Selfies.as_ref(),
+            Some("sentiment-very-satisfied-symbolic"),
+            Some(show_selfies),
+        );
+
+        // Folders page.
+        {
+            let folders_navigation_view = adw::NavigationView::builder().build();
+            folders_navigation_view.set_pop_on_escape(true);
+
+            let folders_navigation_page = adw::NavigationPage::builder().build();
+            //set_tag: Some("folders"),
+            //set_title: "Folder",
+            folders_navigation_page.set_child(Some(components.folders_album.widget()));
+            folders_navigation_view.add(&folders_navigation_page);
+
+            main_stack.add_child(&folders_navigation_view);
+            let page = main_stack.page(&folders_navigation_view);
+            page.set_title(&fl!("folders-album"));
+            page.set_name(ViewName::Folders.as_ref());
+
+            // NOTE gtk::StackSidebar doesn't show icon :-/
+            page.set_icon_name("folder-symbolic");
+        }
+
+        content_box.append(&main_stack);
+
+        content_toolbar.set_content(Some(&content_box));
+
+        content_page.set_child(Some(&content_toolbar));
+        main_navigation.set_content(Some(&content_page));
+    }
+
+    let main_navigation_page = adw::NavigationPage::builder().build();
+    main_navigation_page.set_child(Some(&main_navigation));
+    // The macro used `container_add` here, which is NavigationView::add:
+    // adding without navigating, so the main navigation page stays visible.
+    picture_navigation_view.add(&main_navigation_page);
+
+    // Album page, shown by `show_folder_album` via push_by_tag("album").
+    {
+        let album_page = adw::NavigationPage::builder().tag("album").build();
+
+        let album_toolbar = adw::ToolbarView::new();
+
+        let album_header_bar = adw::HeaderBar::new();
+
+        let album_title = gtk::Label::builder()
+            .label(fl!("folder-album"))
+            .css_classes(["title"])
+            .build();
+        album_header_bar.set_title_widget(Some(&album_title));
+
+        album_toolbar.add_top_bar(&album_header_bar);
+
+        album_toolbar.set_content(Some(components.folder_view_album.widget()));
+
+        album_page.set_child(Some(&album_toolbar));
+        picture_navigation_view.add(&album_page);
+    }
+
+    // Person album page, shown by `show_person_album` via
+    // push_by_tag("person_album").
+    {
+        let person_album_page = adw::NavigationPage::builder().tag("person_album").build();
+        person_album_page.set_child(Some(components.person_album.widget()));
+        picture_navigation_view.add(&person_album_page);
+    }
+
+    // Page for showing a single photo.
+    {
+        let picture_page = adw::NavigationPage::builder().tag("picture").build();
+        picture_page.set_child(Some(components.view_nav.widget()));
+        picture_navigation_view.add(&picture_page);
+    }
+
+    // Hmmm... can the views be refactored so we don't have a separate toolbar view
+    // for the onboarding page?
+    let onboard_view = adw::ToolbarView::new();
+    onboard_view.set_visible(false);
+
+    let onboard_header_bar = adw::HeaderBar::new();
+
+    /*pack_end = &gtk::MenuButton {
+        set_icon_name: "open-menu-symbolic",
+        set_menu_model: Some(&primary_menu),
+    }*/
+
+    onboard_view.add_top_bar(&onboard_header_bar);
+
+    onboard_view.set_content(Some(components.onboard.widget()));
+
+    WindowAssembly {
+        picture_navigation_view,
+        onboard_view,
+        main_navigation,
+        main_stack,
+        header_bar,
+        spinner,
+        banner,
+        switcher_bar,
     }
 }
