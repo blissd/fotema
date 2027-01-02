@@ -4,6 +4,7 @@
 
 use relm4::adw::prelude::*;
 use relm4::gtk;
+use relm4::gtk::gdk;
 use relm4::prelude::*;
 
 use relm4::{
@@ -13,7 +14,7 @@ use relm4::{
     component::{AsyncComponent, AsyncComponentController},
     gtk::{
         gio, glib,
-        prelude::{ApplicationExt, ButtonExt, GtkWindowExt, OrientableExt, SettingsExt, WidgetExt},
+        prelude::{ApplicationExt, ButtonExt, GtkWindowExt, SettingsExt, WidgetExt},
     },
     main_application,
     prelude::AsyncController,
@@ -257,7 +258,14 @@ pub(super) struct App {
     main_stack: gtk::Stack,
 
     // Switch between library views and single image view.
-    picture_navigation_view: adw::NavigationView,
+    main_view: adw::NavigationView,
+
+    /// Fullscreen viewer layer above the main UI. Shown by translating it
+    /// into place; hidden when fully translated out.
+    viewer: gtk::Revealer,
+
+    /// Is the fullscreen viewer layer on screen?
+    viewer_visible: bool,
 
     // Window header bar
     header_bar: adw::HeaderBar,
@@ -391,18 +399,11 @@ impl SimpleAsyncComponent for App {
                 connect_unapply => AppMsg::Adapt(adaptive::Layout::Wide),
             },
 
-            // Window content (the picture navigation view and the onboarding
-            // view) is assembled in plain builder code in `init`; see
-            // `assemble_window`.
-            gtk::Box {
-                set_orientation: gtk::Orientation::Vertical,
-
-                #[local_ref]
-                picture_navigation_view -> adw::NavigationView {},
-
-                #[local_ref]
-                onboard_view -> adw::ToolbarView {},
-            }
+            // Window content: main navigation stack, onboarding toolbar view,
+            // and the fullscreen photo viewer overlay; assembled in plain
+            // builder code in `assemble_window`.
+            #[local_ref]
+            window_root -> gtk::Overlay {},
         }
     }
 
@@ -535,6 +536,7 @@ impl SimpleAsyncComponent for App {
             ))
             .forward(sender.input_sender(), |msg| match msg {
                 ViewNavOutput::TranscodeAll => AppMsg::TranscodeAll,
+                ViewNavOutput::Close => AppMsg::ViewHidden,
             });
 
         settings_state.subscribe(view_nav.sender(), |settings| {
@@ -636,7 +638,9 @@ impl SimpleAsyncComponent for App {
             main_navigation: assembly.main_navigation.clone(),
             main_stack: assembly.main_stack.clone(),
 
-            picture_navigation_view: assembly.picture_navigation_view.clone(),
+            main_view: assembly.main_view.clone(),
+            viewer: assembly.viewer.clone(),
+            viewer_visible: false,
             header_bar: assembly.header_bar.clone(),
             spinner: assembly.spinner.clone(),
 
@@ -651,8 +655,7 @@ impl SimpleAsyncComponent for App {
 
         // Locals referenced by `view!` via `#[local_ref]` and by the
         // breakpoint's `add_setter`s.
-        let picture_navigation_view = assembly.picture_navigation_view.clone();
-        let onboard_view = assembly.onboard_view.clone();
+        let window_root = assembly.window_root.clone();
         let header_bar = assembly.header_bar.clone();
         let spinner = assembly.spinner.clone();
         let switcher_bar = assembly.switcher_bar.clone();
@@ -721,11 +724,16 @@ impl SimpleAsyncComponent for App {
                 // Send message to show image
                 self.view_nav.emit(ViewNavInput::View(visual_id, filter));
 
-                // Display navigation page for viewing an individual photo.
-                self.picture_navigation_view.push_by_tag("picture");
+                // Slide the fullscreen viewer over the app.
+                self.viewer_visible = true;
+                self.animate_viewer_in();
             }
             AppMsg::ViewHidden => {
-                self.view_nav.emit(ViewNavInput::Hidden);
+                if self.viewer_visible {
+                    self.viewer_visible = false;
+                    self.animate_viewer_out();
+                    self.view_nav.emit(ViewNavInput::Hidden);
+                }
             }
             AppMsg::ViewFolder(path) => {
                 self.show_folder_album(AlbumFilter::Folder(path));
@@ -737,7 +745,7 @@ impl SimpleAsyncComponent for App {
                 self.show_person_album(person);
             }
             AppMsg::PersonDeleted => {
-                self.picture_navigation_view.pop();
+                self.main_view.pop();
                 self.people_page.emit(PeopleAlbumInput::Refresh);
             }
             AppMsg::PersonRenamed => {
@@ -832,7 +840,7 @@ impl App {
     fn show_folder_album(&self, filter: AlbumFilter) {
         self.folder_view_album.emit(AlbumInput::Activate);
         self.folder_view_album.emit(AlbumInput::Filter(filter));
-        self.picture_navigation_view.push_by_tag("album");
+        self.main_view.push_by_tag("album");
     }
 
     /// Reveals the background-task banner with a stop button and the title
@@ -891,15 +899,30 @@ impl App {
             .emit(LazyThumbnailTaskInput::Configure(
                 settings.library_base_dir.clone(),
             ));
-        self.picture_navigation_view.set_visible(true);
+        self.main_view.set_visible(true);
         self.onboard_view.set_visible(false);
+    }
+
+    /// Slides the fullscreen viewer up into place over the main UI.
+    fn animate_viewer_in(&self) {
+        self.viewer.set_visible(true);
+        self.viewer.set_reveal_child(true);
+    }
+
+    /// Slides the fullscreen viewer down out of the window, then hides it.
+    fn animate_viewer_out(&self) {
+        let viewer = self.viewer.clone();
+        viewer.set_reveal_child(false);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+            viewer.set_visible(false)
+        });
     }
 
     /// Shows a person's album and navigates to it.
     fn show_person_album(&self, person: people::model::Person) {
         self.person_album.emit(PersonAlbumInput::Activate);
         self.person_album.emit(PersonAlbumInput::View(person));
-        self.picture_navigation_view.push_by_tag("person_album");
+        self.main_view.push_by_tag("person_album");
     }
 
     /// Sets the header bar's title widget: a wide view switcher on the
@@ -1225,11 +1248,11 @@ fn apply_onboarding_gate(
     library_base_dir: std::path::PathBuf,
 ) {
     if is_onboarding_complete {
-        model.picture_navigation_view.set_visible(true);
+        model.main_view.set_visible(true);
         model.onboard_view.set_visible(false);
         sender.input(AppMsg::OnboardDone(library_base_dir));
     } else {
-        model.picture_navigation_view.set_visible(false);
+        model.main_view.set_visible(false);
         model.onboard_view.set_visible(true);
     }
 }
@@ -1254,7 +1277,13 @@ struct AppComponentControllers {
 /// The widgets the `view!` macro must reach via `#[local_ref]`, plus the
 /// internal ones kept for the breakpoint setters.
 struct WindowAssembly {
-    picture_navigation_view: adw::NavigationView,
+    /// Window content root: main UI with the fullscreen viewer overlaid.
+    window_root: gtk::Overlay,
+    main_view: adw::NavigationView,
+
+    /// Fullscreen viewer layer above the main UI.
+    viewer: gtk::Revealer,
+
     onboard_view: adw::ToolbarView,
     main_navigation: adw::OverlaySplitView,
     main_stack: gtk::Stack,
@@ -1321,7 +1350,7 @@ fn add_stack_page(
 /// the former `view!` macro subtrees; zero behavior change.
 ///
 /// `header_bar`, `spinner`, `banner`, `switcher_bar`, `main_navigation`,
-/// `main_stack`, and `picture_navigation_view` are returned because the
+/// `main_stack`, and `main_view` are returned because the
 /// breakpoint in `view!` adds setters to the first three and the rest of the
 /// app drives the others.
 // Linear transcription of one widget tree; splitting it would scatter the
@@ -1347,18 +1376,10 @@ fn assemble_window(
 
     let switcher_bar = adw::ViewSwitcherBar::builder().build();
 
-    // Top-level navigation view containing:
-    // 1. Navigation view containing stack of pages.
-    // 2. Page for displaying a single photo.
-    let picture_navigation_view = adw::NavigationView::builder().build();
-
-    picture_navigation_view.set_pop_on_escape(true);
-    {
-        let sender = sender.clone();
-        picture_navigation_view.connect_popped(move |_, _| {
-            sender.input(AppMsg::ViewHidden);
-        });
-    }
+    // Top-level navigation view: main navigation page, folder album page,
+    // person album page. The photo viewer is NOT here: it lives in a window
+    // overlay; see the viewer block near the end of this function.
+    let main_view = adw::NavigationView::builder().build();
 
     // Page for showing main navigation. Such as "Library", "Selfies", etc.
     {
@@ -1535,9 +1556,7 @@ fn assemble_window(
 
     let main_navigation_page = adw::NavigationPage::builder().build();
     main_navigation_page.set_child(Some(&main_navigation));
-    // The macro used `container_add` here, which is NavigationView::add:
-    // adding without navigating, so the main navigation page stays visible.
-    picture_navigation_view.add(&main_navigation_page);
+    main_view.add(&main_navigation_page);
 
     // Album page, shown by `show_folder_album` via push_by_tag("album").
     {
@@ -1558,7 +1577,7 @@ fn assemble_window(
         album_toolbar.set_content(Some(components.folder_view_album.widget()));
 
         album_page.set_child(Some(&album_toolbar));
-        picture_navigation_view.add(&album_page);
+        main_view.add(&album_page);
     }
 
     // Person album page, shown by `show_person_album` via
@@ -1566,14 +1585,7 @@ fn assemble_window(
     {
         let person_album_page = adw::NavigationPage::builder().tag("person_album").build();
         person_album_page.set_child(Some(components.person_album.widget()));
-        picture_navigation_view.add(&person_album_page);
-    }
-
-    // Page for showing a single photo.
-    {
-        let picture_page = adw::NavigationPage::builder().tag("picture").build();
-        picture_page.set_child(Some(components.view_nav.widget()));
-        picture_navigation_view.add(&picture_page);
+        main_view.add(&person_album_page);
     }
 
     // Hmmm... can the views be refactored so we don't have a separate toolbar view
@@ -1592,8 +1604,60 @@ fn assemble_window(
 
     onboard_view.set_content(Some(components.onboard.widget()));
 
+    // Photo viewer: an overlay layer above everything in the window. A
+    // Revealer with a slide-up transition does the animation: revealed by
+    // sliding up from the bottom edge, dismissed by sliding back down (or
+    // Escape, or the viewer's own close affordance). It never participates in
+    // navigation view history and never competes for horizontal swipes.
+    let viewer = gtk::Revealer::builder()
+        .child(components.view_nav.widget())
+        .transition_type(gtk::RevealerTransitionType::SlideUp)
+        .transition_duration(250)
+        // Overlay children are sized to their natural size; expand so the
+        // viewer covers the whole window.
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    viewer.set_visible(false);
+
+    let window_root = gtk::Overlay::new();
+    {
+        // Main UI stack: navigation view with onboarding toolbar view under
+        // it (exactly one of the two is visible at a time).
+        let main_ui = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+        main_ui.append(&main_view);
+        main_ui.append(&onboard_view);
+        window_root.set_child(Some(&main_ui));
+
+        window_root.add_overlay(&viewer);
+
+        // Escape dismisses the viewer (the main view's NavigationView keeps
+        // pop_on_escape for its album and person pages). The controller lives
+        // on the window with the Bubble phase so it works regardless of which
+        // widget inside or under the viewer has keyboard focus; when the
+        // viewer is hidden the guard makes it a no-op so Escape keeps its
+        // normal jobs elsewhere.
+        {
+            let sender = sender.clone();
+            let escape = gtk::EventControllerKey::new();
+            escape.set_propagation_phase(gtk::PropagationPhase::Bubble);
+            escape.connect_key_pressed(move |_, key, _, _| match key {
+                gdk::Key::Escape => {
+                    sender.input(AppMsg::ViewHidden);
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            });
+            window_root.add_controller(escape);
+        }
+    }
+
     WindowAssembly {
-        picture_navigation_view,
+        window_root,
+        main_view,
+        viewer,
         onboard_view,
         main_navigation,
         main_stack,

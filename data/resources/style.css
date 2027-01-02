@@ -117,3 +117,9 @@
 .face-thumbnail-overlay {
   border-color: rgba(0,0,0,0);
 }
+
+/* Fullscreen photo viewer: the app UI shows through otherwise, because the
+   viewer's widget tree has transparent backgrounds. */
+.viewer-root {
+  background-color: @window_bg_color;
+}

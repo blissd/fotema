@@ -108,6 +108,12 @@ viewer-next =
 viewer-previous =
   .tooltip = Previous
 
+# Go back / dismiss viewer button when viewing a photo or video.
+# Attributes:
+#  .tooltip - Tooltip on mouse hover.
+viewer-back =
+  .tooltip = Back
+
 # Play or pause a video button.
 # Attributes:
 #  .tooltip - Tooltip on mouse hover.
