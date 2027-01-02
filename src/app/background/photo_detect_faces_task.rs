@@ -25,7 +25,9 @@ use fotema_core::photo::PhotoThumbnailer;
 use fotema_core::thumbnailify::Thumbnailer;
 use fotema_core::thumbnailify::{ThumbnailQuality, ThumbnailSize};
 
-use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
+use crate::app::components::progress_monitor::{
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
+};
 use deadpool::managed;
 
 use super::priority;
@@ -130,8 +132,10 @@ impl PhotoDetectFacesTask {
 
         let _ = sender.output(PhotoDetectFacesTaskOutput::Started);
 
-        self.progress_monitor
-            .emit(ProgressMonitorInput::Start(TaskName::DetectFaces, count));
+        self.progress_monitor.emit(ProgressMonitorInput::Start(
+            MonitorTaskName::DetectFaces,
+            count,
+        ));
 
         // Must build face extractor here rather than in Boostrap's init function because
         // the face detection models will be downloaded on creation and that mustn't happen

@@ -11,24 +11,31 @@ pub enum ThumbnailType {
     Face,
 }
 
-/// Different kinds of background task that have a progress bar
-/// Note that some background tasks just have the banner and spinner.
+/// Name of a background task for display purposes (banner titles, progress bar).
+/// `background::bootstrap::TaskName` tracks task lifecycle events; this enum is
+/// derived from it via `From` so the two can't drift apart.
 #[derive(Debug, Clone, Copy)]
-pub enum TaskName {
+pub enum MonitorTaskName {
+    LoadLibrary,
+    Scan,
     Enrich,
-    Thumbnail(ThumbnailType),
-    Transcode,
     MotionPhoto,
+    Thumbnail(ThumbnailType),
+    CleanPhoto,
+    CleanVideo,
     DetectFaces,
     RecognizeFaces,
+    Transcode,
+    Tidy,
+    Migrate,
 
-    /// FIXME figure out if 'Idle' will be used.
+    /// Initial state before any task has started.
     Idle,
 }
 
 #[derive(Debug)]
 pub enum ProgressMonitorInput {
-    Start(TaskName, usize),
+    Start(MonitorTaskName, usize),
     Advance,
     Complete,
 }
@@ -36,7 +43,7 @@ pub enum ProgressMonitorInput {
 /// Monitors the progress of a task and informs subscribers about changes.
 pub struct ProgressMonitor {
     // Background task progress is for. None if idle.
-    pub task_name: TaskName,
+    pub task_name: MonitorTaskName,
 
     /// Current progress
     pub current_count: usize,
@@ -68,7 +75,7 @@ impl Reducible for ProgressMonitor {
 
     fn init() -> Self {
         Self {
-            task_name: TaskName::Idle,
+            task_name: MonitorTaskName::Idle,
             current_count: 0,
             end_count: 0,
         }

@@ -59,16 +59,13 @@ use crate::app::SharedState;
 
 use crate::app::components::progress_monitor::ProgressMonitor;
 
-/// FIXME copied from `progress_monitor`. Consolidate?
-#[derive(Debug)]
-pub enum ThumbnailType {
-    Photo,
-    Video,
-    Face,
-}
+// Re-export so callers can treat this as part of the bootstrap API.
+pub use crate::app::components::progress_monitor::ThumbnailType;
 
-/// FIXME very similar (but different) to `progress_monitor::TaskName`.
-/// Any thoughts about this fact?
+/// Tracks the lifecycle of background tasks as they are queued, started, and
+/// completed. Similar to `progress_monitor::MonitorTaskName`, which names tasks
+/// for display; the `From` impl below maps every variant so drift between the
+/// two enums is caught at compile time.
 #[derive(Debug)]
 pub enum TaskName {
     LoadLibrary,
@@ -83,6 +80,26 @@ pub enum TaskName {
     Transcode,
     Tidy,
     Migrate,
+}
+
+impl From<TaskName> for crate::app::components::progress_monitor::MonitorTaskName {
+    fn from(task_name: TaskName) -> Self {
+        use crate::app::components::progress_monitor::MonitorTaskName;
+        match task_name {
+            TaskName::LoadLibrary => MonitorTaskName::LoadLibrary,
+            TaskName::Scan => MonitorTaskName::Scan,
+            TaskName::Enrich => MonitorTaskName::Enrich,
+            TaskName::MotionPhoto => MonitorTaskName::MotionPhoto,
+            TaskName::Thumbnail(t) => MonitorTaskName::Thumbnail(t),
+            TaskName::CleanPhoto => MonitorTaskName::CleanPhoto,
+            TaskName::CleanVideo => MonitorTaskName::CleanVideo,
+            TaskName::DetectFaces => MonitorTaskName::DetectFaces,
+            TaskName::RecognizeFaces => MonitorTaskName::RecognizeFaces,
+            TaskName::Transcode => MonitorTaskName::Transcode,
+            TaskName::Tidy => MonitorTaskName::Tidy,
+            TaskName::Migrate => MonitorTaskName::Migrate,
+        }
+    }
 }
 
 #[derive(Debug)]

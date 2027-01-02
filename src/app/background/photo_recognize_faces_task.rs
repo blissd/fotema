@@ -17,7 +17,9 @@ use fotema_core::machine_learning::face_recognizer::FaceRecognizer;
 use fotema_core::people;
 use fotema_core::people::model::{DetectedFace, PersonForRecognition};
 
-use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
+use crate::app::components::progress_monitor::{
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
+};
 
 use super::priority;
 
@@ -93,7 +95,7 @@ impl PhotoRecognizeFacesTask {
 
         let _ = sender.output(PhotoRecognizeFacesTaskOutput::Started);
         self.progress_monitor.emit(ProgressMonitorInput::Start(
-            TaskName::RecognizeFaces,
+            MonitorTaskName::RecognizeFaces,
             unprocessed.len(),
         ));
 

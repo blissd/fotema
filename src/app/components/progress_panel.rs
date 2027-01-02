@@ -10,12 +10,12 @@ use relm4::shared_state::Reducer;
 
 use std::sync::Arc;
 
-use super::progress_monitor::{ProgressMonitor, TaskName, ThumbnailType};
+use super::progress_monitor::{MonitorTaskName, ProgressMonitor, ThumbnailType};
 use crate::fl;
 
 #[derive(Debug)]
 pub enum ProgressPanelInput {
-    Update(TaskName, f64, usize, bool),
+    Update(MonitorTaskName, f64, usize, bool),
 }
 
 /// Shows progress of a background task
@@ -67,38 +67,45 @@ impl SimpleComponent for ProgressPanel {
                 if count == 0 {
                     self.progress_bar.set_visible(true);
                     match task_name {
-                        TaskName::Enrich => {
+                        MonitorTaskName::Enrich => {
                             self.progress_bar.set_text(Some(&fl!("progress-metadata")));
                         }
-                        TaskName::Thumbnail(ThumbnailType::Photo) => {
+                        MonitorTaskName::Thumbnail(ThumbnailType::Photo) => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-thumbnails-photos")));
                         }
-                        TaskName::Thumbnail(ThumbnailType::Video) => {
+                        MonitorTaskName::Thumbnail(ThumbnailType::Video) => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-thumbnails-videos")));
                         }
-                        TaskName::Thumbnail(ThumbnailType::Face) => {
+                        MonitorTaskName::Thumbnail(ThumbnailType::Face) => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-thumbnails-faces")));
                         }
-                        TaskName::Transcode => {
+                        MonitorTaskName::Transcode => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-convert-videos")));
                         }
-                        TaskName::MotionPhoto => {
+                        MonitorTaskName::MotionPhoto => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-motion-photo")));
                         }
-                        TaskName::DetectFaces => {
+                        MonitorTaskName::DetectFaces => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-detect-faces-photos")));
                         }
-                        TaskName::RecognizeFaces => {
+                        MonitorTaskName::RecognizeFaces => {
                             self.progress_bar
                                 .set_text(Some(&fl!("progress-recognize-faces-photos")));
                         }
-                        TaskName::Idle => {
+                        // These tasks only show the banner and spinner, not the progress bar.
+                        MonitorTaskName::LoadLibrary
+                        | MonitorTaskName::Scan
+                        | MonitorTaskName::CleanPhoto
+                        | MonitorTaskName::CleanVideo
+                        | MonitorTaskName::Tidy
+                        | MonitorTaskName::Migrate => {}
+                        MonitorTaskName::Idle => {
                             self.progress_bar.set_text(Some(&fl!("progress-idle")));
                         }
                     }

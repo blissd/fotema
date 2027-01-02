@@ -68,9 +68,8 @@ use self::components::{
 
 pub(crate) mod background;
 
-use self::background::bootstrap::{
-    Bootstrap, BootstrapInput, BootstrapOutput, TaskName, ThumbnailType,
-};
+use self::background::bootstrap::{Bootstrap, BootstrapInput, BootstrapOutput};
+use self::components::progress_monitor::{MonitorTaskName, ThumbnailType};
 
 use self::background::lazy_thumbnail_task::{LazyThumbnailTask, LazyThumbnailTaskInput};
 
@@ -305,7 +304,7 @@ pub(super) enum AppMsg {
     PersonRenamed,
 
     // A background task has started.
-    TaskStarted(TaskName),
+    TaskStarted(MonitorTaskName),
 
     // All background bootstrap tasks have completed
     BootstrapCompleted,
@@ -685,7 +684,7 @@ impl SimpleAsyncComponent for App {
                 bootstrap_progress_monitor.clone(),
             ))
             .forward(sender.input_sender(), |msg| match msg {
-                BootstrapOutput::TaskStarted(msg) => AppMsg::TaskStarted(msg),
+                BootstrapOutput::TaskStarted(msg) => AppMsg::TaskStarted(msg.into()),
                 BootstrapOutput::Completed => AppMsg::BootstrapCompleted,
                 BootstrapOutput::Stopping => AppMsg::StoppingBackgroundTasks,
             });
@@ -924,7 +923,7 @@ impl SimpleAsyncComponent for App {
                 self.people_page.emit(PeopleAlbumInput::Refresh);
             }
             AppMsg::TaskStarted(task_name) => {
-                self.start_banner(&task_name);
+                self.start_banner(task_name);
             }
             AppMsg::BootstrapCompleted => {
                 info!("Bootstrap completed.");
@@ -1023,7 +1022,7 @@ impl App {
 
     /// Reveals the background-task banner with a stop button and the title
     /// for the task that just started.
-    fn start_banner(&self, task_name: &TaskName) {
+    fn start_banner(&self, task_name: MonitorTaskName) {
         self.spinner
             .set_visible(!self.main_navigation.shows_sidebar());
         self.banner.set_revealed(true);
@@ -1135,42 +1134,45 @@ impl App {
 
     /// Shows the background-task banner with a title describing the task that
     /// just started. Load, tidy, and migrate run silently.
-    fn set_banner_title(&self, task_name: &TaskName) {
+    fn set_banner_title(&self, task_name: MonitorTaskName) {
         match task_name {
-            TaskName::LoadLibrary | TaskName::Tidy | TaskName::Migrate => {
+            MonitorTaskName::LoadLibrary
+            | MonitorTaskName::Tidy
+            | MonitorTaskName::Migrate
+            | MonitorTaskName::Idle => {
                 // Show nothing
             }
-            TaskName::Scan => {
+            MonitorTaskName::Scan => {
                 self.banner.set_title(&fl!("banner-scan-library"));
             }
-            TaskName::Enrich => {
+            MonitorTaskName::Enrich => {
                 self.banner.set_title(&fl!("banner-metadata"));
             }
-            TaskName::MotionPhoto => {
+            MonitorTaskName::MotionPhoto => {
                 self.banner.set_title(&fl!("banner-extract-motion-photos"));
             }
-            TaskName::Thumbnail(ThumbnailType::Photo) => {
+            MonitorTaskName::Thumbnail(ThumbnailType::Photo) => {
                 self.banner.set_title(&fl!("banner-thumbnails-photos"));
             }
-            TaskName::Thumbnail(ThumbnailType::Video) => {
+            MonitorTaskName::Thumbnail(ThumbnailType::Video) => {
                 self.banner.set_title(&fl!("banner-thumbnails-videos"));
             }
-            TaskName::Thumbnail(ThumbnailType::Face) => {
+            MonitorTaskName::Thumbnail(ThumbnailType::Face) => {
                 self.banner.set_title(&fl!("banner-face-thumbnails"));
             }
-            TaskName::DetectFaces => {
+            MonitorTaskName::DetectFaces => {
                 self.banner.set_title(&fl!("banner-detect-faces-photos"));
             }
-            TaskName::RecognizeFaces => {
+            MonitorTaskName::RecognizeFaces => {
                 self.banner.set_title(&fl!("banner-recognize-faces-photos"));
             }
-            TaskName::CleanPhoto => {
+            MonitorTaskName::CleanPhoto => {
                 self.banner.set_title(&fl!("banner-clean-photos"));
             }
-            TaskName::CleanVideo => {
+            MonitorTaskName::CleanVideo => {
                 self.banner.set_title(&fl!("banner-clean-videos"));
             }
-            TaskName::Transcode => {
+            MonitorTaskName::Transcode => {
                 self.banner.set_title(&fl!("banner-convert-videos"));
             }
         }

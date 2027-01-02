@@ -12,7 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::{error, info};
 
-use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
+use crate::app::components::progress_monitor::{
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
+};
 
 #[derive(Debug)]
 pub enum PhotoExtractMotionTaskInput {
@@ -74,7 +76,10 @@ impl PhotoExtractMotionTask {
 
         let _ = sender.output(PhotoExtractMotionTaskOutput::Started);
 
-        progress_monitor.emit(ProgressMonitorInput::Start(TaskName::MotionPhoto, count));
+        progress_monitor.emit(ProgressMonitorInput::Start(
+            MonitorTaskName::MotionPhoto,
+            count,
+        ));
 
         // One thread per CPU core... makes my laptop sluggish and hot... also likes memory.
         // Might need to consider constraining number of CPUs to use less memory or to

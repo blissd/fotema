@@ -20,7 +20,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tracing::{error, info};
 
-use crate::app::components::progress_monitor::{ProgressMonitor, ProgressMonitorInput, TaskName};
+use crate::app::components::progress_monitor::{
+    MonitorTaskName, ProgressMonitor, ProgressMonitorInput,
+};
 
 #[derive(Debug)]
 pub enum MetadataEnrichTaskInput {
@@ -81,7 +83,7 @@ impl MetadataEnrichTask {
 
         let _ = sender.output(MetadataEnrichTaskOutput::Started);
 
-        progress_monitor.emit(ProgressMonitorInput::Start(TaskName::Enrich, count));
+        progress_monitor.emit(ProgressMonitorInput::Start(MonitorTaskName::Enrich, count));
 
         let extracted: Vec<Extracted> = photos
             .par_iter()
