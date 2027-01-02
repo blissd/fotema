@@ -158,10 +158,6 @@ prefs-views-selfies = सेल्फी
 
 ## Progress bar for background tasks
 
-# Extracting details from photo EXIF data
-progress-metadata-photos = फोटो मेटाडेटा का प्रसंस्करण।
-# Extracting details from video container metadata
-progress-metadata-videos = वीडियो मेटाडेटा का प्रसंस्करण।
 # Generating thumbnails from photos
 progress-thumbnails-photos = फोटो थंबनेल उत्पन्न किया जा रहा है।
 # Generating thumbnails from videos
@@ -183,9 +179,7 @@ banner-scan-photos = फोटो के लिए फाइल सिस्ट�
 # Scanning file system for new videos
 banner-scan-videos = वीडियो के लिए फाइल सिस्टम को स्कैन किया जा रहा है।
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = फोटो मेटाडेटा का प्रसंस्करण।
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = वीडियो मेटाडेटा का प्रसंस्करण।
 # Generating thumbnails for all photos.
 banner-thumbnails-photos = फोटो थंबनेल उत्पन्न किया जा रहा है। इसमें कुछ समय लगेगा।
 # Generating thumbnails for all videos.

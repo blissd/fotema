@@ -83,12 +83,6 @@ infobar-audio-codec = Audio Codec
 # Title of preferences dialog
 prefs-title = Preferensi
 # Progress bar for background tasks
-# Extracting details from photo EXIF data
-progress-metadata-photos = Memproses metadata foto.
-# Progress bar for background tasks
-# Extracting details from video container metadata
-progress-metadata-videos = Memproses metadata video.
-# Progress bar for background tasks
 # Generating thumbnails from photos
 progress-thumbnails-photos = Membuat gambar mini foto.
 # Progress bar for background tasks
@@ -105,7 +99,6 @@ banner-scan-photos = Memindai berkas sistem untuk foto.
 banner-scan-videos = Memindai berkas sistem untuk video.
 # Notification banner for background tasks
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Memproses metadata video.
 # Notification banner for background tasks
 # Generating thumbnails for all photos.
 banner-thumbnails-photos = Membuat gambar mini foto. Ini akan memakan waktu cukup lama.
@@ -218,7 +211,6 @@ prefs-views-selfies = Swafoto
 progress-convert-videos = Mengkonversi video.
 # Notification banner for background tasks
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Memproses metadata foto.
 # Notification banner for background tasks
 # Updating the database to remove details of absent photos.
 banner-clean-photos = Pemeliharaan database foto.

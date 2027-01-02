@@ -158,10 +158,6 @@ prefs-views-selfies = Özçekimler
 
 ## Progress bar for background tasks
 
-# Extracting details from photo EXIF data
-progress-metadata-photos = Fotoğraf üst verileri işleniyor.
-# Extracting details from video container metadata
-progress-metadata-videos = Video üst verileri işleniyor.
 # Generating thumbnails from photos
 progress-thumbnails-photos = Fotoğraf küçük resimleri oluşturuluyor.
 # Generating thumbnails from videos
@@ -183,9 +179,7 @@ banner-scan-photos = Fotoğraflar için dosya sistemi taranıyor.
 # Scanning file system for new videos
 banner-scan-videos = Videolar için dosya sistemi taranıyor.
 # Processing new photos to extract metadata from EXIF tags.
-banner-metadata-photos = Fotoğraf meta verileri işleniyor.
 # Processing new videos to extract metadata from video container.
-banner-metadata-videos = Video meta verileri işleniyor.
 # Generating thumbnails for all photos.
 banner-thumbnails-photos = Fotoğraf küçük resimleri oluşturuluyor. Bu biraz zaman alacaktır.
 # Generating thumbnails for all videos.

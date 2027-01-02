@@ -1143,11 +1143,8 @@ impl App {
             TaskName::Scan => {
                 self.banner.set_title(&fl!("banner-scan-library"));
             }
-            TaskName::EnrichPhoto => {
-                self.banner.set_title(&fl!("banner-metadata-photos"));
-            }
-            TaskName::EnrichVideo => {
-                self.banner.set_title(&fl!("banner-metadata-videos"));
+            TaskName::Enrich => {
+                self.banner.set_title(&fl!("banner-metadata"));
             }
             TaskName::MotionPhoto => {
                 self.banner.set_title(&fl!("banner-extract-motion-photos"));

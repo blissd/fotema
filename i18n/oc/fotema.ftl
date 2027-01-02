@@ -44,8 +44,6 @@ people-set-face-thumbnail = Utilizar coma miniatura
 people-set-name = Definir lo nom
 people-face-ignore = Ignorar
 prefs-title = Preferéncias
-progress-metadata-photos = Tractament de las metadonadas de la fòto.
-progress-metadata-videos = Tractament de las metadonadas de la vidèo.
 progress-convert-videos = Conversion de las vidèos.
 progress-recognize-faces-photos = Reconeissença de las personas dins las fòtos.
 progress-idle = Inactiu.
@@ -108,7 +106,6 @@ prefs-library-section-pictures-dir =
     .tooltip = Causissètz lo repertòri dels imatges.
 progress-motion-photo = Tractament de las fòtos animadas.
 progress-detect-faces-photos = Deteccion de las caras de las fòtos.
-banner-metadata-photos = Tractament de las metadonadas de las fòtos.
 banner-extract-motion-photos = Tractament de las fòtos animadas.
 banner-detect-faces-photos = Deteccion de las caras de las fòtos. Aquò pòt trigar.
 banner-button-stop =
@@ -137,7 +134,6 @@ month-thumbnail-label =
         [12] Decembre { $year }
        *[other] { $year }
     }
-banner-metadata-videos = Tractament de las metadonadas de las vidèos.
 person-delete-dialog =
     .heading = Suprimir la persona ?
     .body = Cap de fòto o vidèo serà pas suprimida.
